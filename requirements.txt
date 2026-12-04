@@ -1,0 +1,10 @@
+mlx-whisper
+fastapi
+uvicorn
+pillow
+numpy
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+opencv-python-headless<5
+mediapipe

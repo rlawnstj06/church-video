@@ -1,0 +1,9 @@
+settings.json
+youtube_token.json
+client_secret.json
+assets/logo.png
+결과/
+작업중/
+.venv/
+__pycache__/
+.DS_Store

@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예배 영상</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family:"Pretendard"; font-weight:400; src:url(/fonts/Pretendard-Regular.otf); }
+  @font-face { font-family:"Pretendard"; font-weight:500; src:url(/fonts/Pretendard-Medium.otf); }
+  @font-face { font-family:"Pretendard"; font-weight:600; src:url(/fonts/Pretendard-SemiBold.otf); }
+  @font-face { font-family:"Pretendard"; font-weight:700; src:url(/fonts/Pretendard-Bold.otf); }
+  :root {
+    --bg:#f7f7f5; --panel:#ffffff; --ink:#1c1c1e; --ink2:#3a3a3c; --mute:#8a8a8e; --line:#e6e6e3; --soft:#f1f1ee;
+    --brand:#1d2f4f; --brand-soft:#e9edf4; --ok:#2f7d4f; --ok-soft:#e8f3ec; --warn:#b4472f; --warn-soft:#fbece8;
+    --r:12px;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--ink);
+         font-size:15px; line-height:1.55; letter-spacing:-0.01em; -webkit-font-smoothing:antialiased; }
+  a { color:var(--brand); }
+  .app { display:grid; grid-template-columns:232px 1fr; min-height:100vh; }
+
+  /* 왼쪽 메뉴 */
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:22px 14px; display:flex; flex-direction:column; gap:4px; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:10px; padding:4px 10px 20px; }
+  .brand img { height:34px; max-width:170px; object-fit:contain; object-position:left; }
+  .brand .name { font-weight:700; font-size:15px; }
+  .brand .sub2 { font-size:12px; color:var(--mute); }
+  .nav { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0; font:inherit;
+         padding:9px 12px; border-radius:9px; color:var(--ink2); cursor:pointer; }
+  .nav:hover { background:var(--soft); }
+  .nav.on { background:var(--brand-soft); color:var(--brand); font-weight:600; }
+  .nav svg { width:18px; height:18px; flex:none; }
+  .nav .dot { margin-left:auto; width:7px; height:7px; border-radius:50%; background:var(--warn); }
+  aside .foot { margin-top:auto; padding:12px; font-size:12px; color:var(--mute); }
+
+  main { padding:36px 44px 80px; max-width:920px; width:100%; }
+  h1 { font-size:24px; font-weight:700; margin:0 0 4px; letter-spacing:-0.02em; }
+  .lead { color:var(--mute); margin:0 0 26px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:22px 24px; margin-bottom:14px; }
+  .muted { color:var(--mute); font-size:13.5px; }
+  .hide { display:none !important; }
+  .row { display:flex; align-items:center; gap:12px; }
+  .grow { flex:1; min-width:0; }
+
+  /* 입력 */
+  .fields { display:grid; grid-template-columns:1fr 1fr; gap:14px 16px; }
+  .field label { display:block; font-size:13px; color:var(--ink2); font-weight:500; margin-bottom:6px; }
+  input[type=text], select, textarea { width:100%; font:inherit; font-size:14.5px; padding:10px 12px; border:1px solid var(--line);
+         border-radius:9px; background:#fff; color:var(--ink); outline:none; transition:border-color .15s; }
+  input[type=text]:focus, select:focus, textarea:focus { border-color:var(--brand); }
+  textarea { min-height:90px; resize:vertical; }
+  input::placeholder, textarea::placeholder { color:#b5b5b8; }
+
+  /* 버튼 */
+  .btn { font:inherit; font-size:14px; font-weight:500; padding:9px 16px; border-radius:9px; border:1px solid var(--line);
+         background:#fff; color:var(--ink); cursor:pointer; white-space:nowrap; transition:background .15s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+  .btn:hover { background:var(--soft); }
+  .btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.primary:hover { background:#162540; }
+  .btn.ghost { border-color:transparent; background:none; color:var(--ink2); }
+  .btn.ghost:hover { background:var(--soft); }
+  .btn.small { padding:6px 11px; font-size:13px; }
+  .btn.big { width:100%; justify-content:center; padding:14px; font-size:16px; font-weight:600; }
+  .btn:disabled { opacity:.45; cursor:default; }
+
+  /* 상태 표시 */
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:500; padding:3px 10px; border-radius:999px; background:var(--soft); color:var(--mute); }
+  .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .badge.ok { background:var(--ok-soft); color:var(--ok); }
+  .badge.no { background:var(--warn-soft); color:var(--warn); }
+
+  /* 영상 고르기 */
+  .drop { border:1.5px dashed #d4d4d0; border-radius:var(--r); padding:26px; display:flex; align-items:center; gap:18px; background:#fcfcfb; }
+  .drop .ic { width:46px; height:46px; border-radius:11px; background:var(--brand-soft); display:grid; place-items:center; color:var(--brand); flex:none; }
+  .drop b { display:block; font-weight:600; }
+  .drop.has { border-style:solid; border-color:var(--line); background:#fff; }
+
+  /* 만들어질 것 */
+  .make { display:grid; grid-template-columns:1fr 1fr; gap:8px 20px; margin:0; padding:0; list-style:none; }
+  .make li { display:flex; gap:8px; align-items:flex-start; font-size:14px; color:var(--ink2); }
+  .make li::before { content:""; width:5px; height:5px; border-radius:50%; background:var(--brand); margin-top:9px; flex:none; }
+  details.opts summary { cursor:pointer; color:var(--brand); font-size:14px; font-weight:500; list-style:none; margin-top:16px; }
+  details.opts summary::-webkit-details-marker { display:none; }
+  .optgroup { border-top:1px solid var(--line); padding:16px 0 4px; margin-top:16px; }
+  .optgroup h4 { margin:0 0 10px; font-size:13px; color:var(--mute); font-weight:600; }
+  .check { display:flex; gap:10px; align-items:flex-start; padding:6px 0; cursor:pointer; font-size:14px; }
+  .check input { margin-top:3px; width:16px; height:16px; accent-color:var(--brand); flex:none; }
+  .check .muted { display:block; }
+  .seg { display:inline-flex; background:var(--soft); border-radius:10px; padding:3px; gap:2px; }
+  .seg label { padding:7px 14px; border-radius:8px; cursor:pointer; font-size:14px; color:var(--ink2); }
+  .seg input { display:none; }
+  .seg label:has(input:checked) { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:6px 13px; cursor:pointer; font-size:14px; }
+  .chip input { display:none; }
+  .chip:has(input:checked) { border-color:var(--brand); background:var(--brand-soft); color:var(--brand); font-weight:600; }
+
+  /* 진행 */
+  .steps { list-style:none; margin:4px 0 18px; padding:0; display:flex; gap:6px; }
+  .steps li { flex:1; font-size:12.5px; color:var(--mute); }
+  .steps li i { display:block; height:4px; border-radius:2px; background:var(--line); margin-bottom:8px; }
+  .steps li.done i { background:var(--brand); }
+  .steps li.now i { background:linear-gradient(90deg,var(--brand) 50%,var(--line) 50%); background-size:200% 100%; animation:flow 1.6s linear infinite; }
+  .steps li.now { color:var(--ink); font-weight:600; }
+  @keyframes flow { from { background-position:100% 0 } to { background-position:0 0 } }
+  .now-step { font-size:17px; font-weight:600; margin:0 0 4px; }
+  pre.log { background:#fafaf9; border:1px solid var(--line); color:var(--ink2); border-radius:10px; padding:12px 14px;
+            font:12.5px/1.6 ui-monospace,Menlo,monospace; max-height:260px; overflow:auto; white-space:pre-wrap; margin:10px 0 0; }
+
+  /* 썸네일 고르기 */
+  .pick-part { margin-bottom:22px; }
+  .pick-part h3 { display:flex; align-items:center; gap:8px; }
+  .thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .thumb { position:relative; border-radius:9px; overflow:hidden; cursor:pointer; border:2px solid transparent; background:var(--soft); aspect-ratio:16/9; padding:0; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb.on { border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-soft); }
+  .thumb.on::after { content:"선택"; position:absolute; top:6px; right:6px; background:var(--brand); color:#fff; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:999px; }
+  .thumb .n { position:absolute; left:6px; top:6px; background:rgba(0,0,0,.55); color:#fff; font-size:11.5px; padding:1px 7px; border-radius:6px; }
+
+  /* 결과 */
+  .res-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .res-head h3 { margin:0; font-size:16px; }
+  .items { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
+  .item { border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff; display:flex; flex-direction:column; }
+  .item .pic { aspect-ratio:16/9; background:var(--soft); position:relative; }
+  .item .pic img { width:100%; height:100%; object-fit:cover; display:block; }
+  .item .pic.vert img { object-fit:contain; background:#111; }
+  .item .pic .tag { position:absolute; left:8px; top:8px; background:rgba(255,255,255,.92); font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; }
+  .item .pic .live { position:absolute; right:8px; top:8px; background:var(--ok); color:#fff; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:6px; }
+  .item .body { padding:12px 14px 14px; display:flex; flex-direction:column; gap:10px; flex:1; }
+  .item .title { font-weight:600; font-size:14px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .item .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; }
+  .share { background:#fafaf9; border:1px solid var(--line); border-radius:10px; padding:14px; white-space:pre-wrap; font-size:13.5px; color:var(--ink2); max-height:220px; overflow:auto; }
+
+  /* 연결 */
+  .conn { display:flex; align-items:flex-start; gap:16px; padding:18px 0; border-top:1px solid var(--line); }
+  .conn:first-of-type { border-top:0; padding-top:4px; }
+  .conn .ic { width:40px; height:40px; border-radius:10px; background:var(--soft); display:grid; place-items:center; color:var(--ink2); flex:none; }
+  .conn .ic svg { width:20px; height:20px; }
+  .conn b { font-weight:600; display:block; margin-bottom:2px; }
+  .conn .how { margin:10px 0 0; padding-left:18px; color:var(--ink2); font-size:13.5px; line-height:1.75; }
+  .conn .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .progress-line { height:6px; background:var(--soft); border-radius:3px; overflow:hidden; margin:10px 0 4px; }
+  .progress-line > div { height:100%; background:var(--brand); transition:width .4s; }
+  .logo-prev { height:44px; max-width:140px; object-fit:contain; border:1px solid var(--line); border-radius:8px; padding:4px 8px;
+               background:repeating-conic-gradient(#f0f0ee 0 25%,#fff 0 50%) 0 0/12px 12px; }
+
+  /* 창 */
+  .modal { position:fixed; inset:0; background:rgba(20,20,22,.45); display:grid; place-items:center; z-index:20; padding:30px; }
+  .modal > div { background:#fff; border-radius:16px; padding:24px 26px; width:min(980px,100%); max-height:90vh; overflow:auto; }
+  .spinner { width:18px; height:18px; border:2px solid var(--line); border-top-color:var(--brand); border-radius:50%; animation:spin .8s linear infinite; display:inline-block; vertical-align:middle; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; font-size:14px; z-index:30; }
+  @media (max-width:860px) { .app { grid-template-columns:1fr; } aside { position:static; height:auto; flex-direction:row; flex-wrap:wrap; } aside .foot, .brand { display:none; } main { padding:24px 18px; } .fields, .make { grid-template-columns:1fr; } .thumbs { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand"><img id="brand-logo" alt="" class="hide"><div id="brand-text"><div class="name" id="brand-name">예배 영상</div><div class="sub2">자동 편집</div></div></div>
+  <button class="nav on" data-tab="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>새 영상</button>
+  <button class="nav" data-tab="results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>만든 영상</button>
+  <button class="nav" data-tab="connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 015.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 01-5.7-5.7l1.8-1.8"/></svg>계정 연결<span class="dot hide" id="connect-dot"></span></button>
+  <button class="nav" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>설정</button>
+  <div class="foot" id="foot"></div>
+</aside>
+
+<main>
+<!-- ───────── 새 영상 ───────── -->
+<section id="tab-new">
+  <div id="new-form">
+    <h1>새 영상 만들기</h1>
+    <p class="lead">예배 영상을 고르고 시작을 누르면, 순서별 영상·썸네일·자막·쇼츠까지 만들어 드려요.</p>
+
+    <div class="panel hide" id="setup-warn" style="background:var(--warn-soft);border-color:#f1d3cb"></div>
+
+    <div class="panel">
+      <div class="drop" id="drop">
+        <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg></div>
+        <div class="grow"><b id="video-name">예배 영상을 골라 주세요</b><span class="muted" id="video-sub">한 번에 녹화한 예배 전체 영상 (MOV, MP4, MTS)</span></div>
+        <button class="btn primary" id="pick">영상 고르기</button>
+      </div>
+      <p class="muted" style="margin:12px 2px 0" id="watch-hint">바탕화면의 ‘예배영상 넣는곳’ 폴더에 영상을 넣어도 자동으로 시작돼요. <a href="#" id="open-watch">폴더 열기</a></p>
+    </div>
+
+    <div class="panel">
+      <h3>이번 주 정보 <span class="muted" style="font-weight:400">· 모르면 비워 두세요. AI가 영상에서 찾아요.</span></h3>
+      <div class="fields">
+        <div class="field"><label>예배 날짜</label><input type="text" id="date" placeholder="2026.11.29"></div>
+        <div class="field"><label>설교 제목</label><input type="text" id="sermon_title" placeholder="거절당한 은혜, 멈추지 않는 복음"></div>
+        <div class="field"><label>설교 본문</label><input type="text" id="scripture" placeholder="누가복음 4:14-30"></div>
+        <div class="field"><label>대표기도</label><input type="text" id="prayer_person" placeholder="김철수 장로"></div>
+        <div class="field"><label>성경암송</label><input type="text" id="recite_person" placeholder="김준서 청년"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>이렇게 만들어요</h3>
+      <ul class="make" id="plan-summary"></ul>
+      <details class="opts" id="more">
+        <summary>직접 바꾸기</summary>
+        <div class="optgroup">
+          <h4>마무리</h4>
+          <div class="seg" id="output-seg">
+            <label><input type="radio" name="output" value="fcp" checked>파이널컷에서 마무리</label>
+            <label><input type="radio" name="output" value="mp4">자동 완성</label>
+            <label><input type="radio" name="output" value="resolve">다빈치 리졸브</label>
+          </div>
+          <p class="muted" id="output-desc" style="margin:8px 0 0"></p>
+        </div>
+        <div class="optgroup"><h4>나눌 순서</h4><div class="chips" id="parts"></div></div>
+        <div class="optgroup">
+          <h4>편집</h4>
+          <label class="check"><input type="checkbox" id="subtitles" checked><span>자막 넣기</span></label>
+          <label class="check" style="padding-left:26px"><input type="checkbox" id="fix_typos" checked><span>자막 오타 고치기<span class="muted">성경 이름·교회 용어, 설정의 ‘자주 틀리는 말’</span></span></label>
+          <label class="check" style="padding-left:26px"><input type="checkbox" id="subtitles_praise"><span>찬양 가사 자막<span class="muted">가사 인식이 틀릴 수 있어요</span></span></label>
+          <label class="check"><input type="checkbox" id="name_cards" checked><span>이름 자막<span class="muted">영상 처음 왼쪽 아래에 ‘대표기도 김철수 장로’, 설교 제목·본문</span></span></label>
+          <label class="check"><input type="checkbox" id="style_fx" checked><span>영상 꾸미기<span class="muted">앞에 제목 화면, 성경 구절 자막, 끝 부드럽게 어두워지기</span></span></label>
+          <label class="check"><input type="checkbox" id="loudnorm" checked><span>소리 크기 고르게</span></label>
+          <label class="check"><input type="checkbox" id="logo" checked><span>교회 로고</span></label>
+          <label class="check"><input type="checkbox" id="thumbnails" checked><span>썸네일<span class="muted">후보 사진을 보여 드리고 골라서 만들어요</span></span></label>
+          <label class="check"><input type="checkbox" id="cut_ai" checked><span>실수·준비 시간 빼기 <span class="muted">AI가 골라요</span></span></label>
+          <label class="check"><input type="checkbox" id="cut_silence"><span>말 사이 긴 침묵 줄이기<span class="muted">켜면 화면이 중간중간 끊겨 보일 수 있어요</span></span></label>
+          <label class="check"><input type="checkbox" id="cut_sermon"><span>설교도 자르기<span class="muted">끄면 설교는 처음부터 끝까지 그대로</span></span></label>
+        </div>
+        <div class="optgroup">
+          <h4>더 만들기</h4>
+          <label class="check"><input type="checkbox" id="shorts" checked><span>설교 쇼츠 <select id="shorts_count" style="width:auto;padding:3px 8px;margin:0 4px"><option>1</option><option selected>2</option><option>3</option></select>개</span></label>
+          <label class="check"><input type="checkbox" id="full_service"><span>전체 예배 영상<span class="muted">유튜브 설명에 순서별 시간표</span></span></label>
+        </div>
+        <div class="optgroup">
+          <h4>유튜브</h4>
+          <label class="check"><input type="checkbox" id="youtube" checked><span id="yt-label">다 만들면 유튜브에 올리기</span></label>
+          <div class="field" style="max-width:280px;margin-top:6px"><label>공개 범위</label>
+            <select id="privacy"><option value="private">비공개 (확인 뒤 직접 공개)</option><option value="unlisted">일부 공개 (링크 있는 사람만)</option><option value="public">공개</option></select></div>
+        </div>
+        <div class="optgroup row"><button class="btn small" id="save-default">이대로 기본값 저장</button><span class="muted">폴더에 넣어 자동으로 시작할 때도 이 설정을 써요.</span></div>
+      </details>
+    </div>
+
+    <button class="btn primary big" id="start">시작하기</button>
+  </div>
+
+  <!-- 진행 중 -->
+  <div id="run" class="hide">
+    <h1 id="run-title">만드는 중</h1>
+    <p class="lead" id="run-lead">1시간 30분 예배 영상이면 40~70분 걸려요. 노트북 뚜껑을 닫지 말고 충전기를 꽂아 두세요.</p>
+    <div class="panel">
+      <ol class="steps" id="steps"></ol>
+      <p class="now-step" id="step">준비 중</p>
+      <p class="muted" id="step-sub" style="margin:0"></p>
+      <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">자세한 기록</summary><pre class="log" id="log"></pre></details>
+      <div class="row hide" id="done-acts" style="margin-top:16px"><button class="btn primary" id="go-results">만든 영상 보기</button><button class="btn" id="new-again">새 영상 만들기</button></div>
+    </div>
+
+    <!-- 썸네일 고르기 -->
+    <div class="panel hide" id="pick-panel">
+      <h3 style="font-size:17px">썸네일 사진 고르기</h3>
+      <p class="muted" style="margin:-6px 0 18px">순서마다 마음에 드는 사진을 하나씩 눌러 주세요. 고른 사진은 영상 첫 화면에도 들어가요.</p>
+      <div id="pick-list"></div>
+      <div class="row"><button class="btn primary" id="pick-done">이 사진으로 계속</button><span class="muted">30분 동안 안 고르면 가장 좋은 사진으로 진행해요.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 만든 영상 ───────── -->
+<section id="tab-results" class="hide">
+  <h1>만든 영상</h1>
+  <p class="lead">영상 보기, 유튜브 올리기, 썸네일 바꾸기를 여기서 해요.</p>
+  <div id="results"></div>
+</section>
+
+<!-- ───────── 계정 연결 ───────── -->
+<section id="tab-connect" class="hide">
+  <h1>계정 연결</h1>
+  <p class="lead">처음 한 번만 하면 돼요. 다 연결하면 다음부터는 영상만 넣으면 됩니다.</p>
+  <div class="panel">
+    <div class="row"><b class="grow" id="conn-count"></b></div>
+    <div class="progress-line"><div id="conn-bar" style="width:0"></div></div>
+  </div>
+  <div class="panel">
+    <div class="conn" id="c-claude">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 5.6L20 9.5l-4.4 3.9L17 19l-5-3-5 3 1.4-5.6L4 9.5l5.8-.9z"/></svg></div>
+      <div class="grow">
+        <div class="row"><b class="grow">Claude</b><span class="badge" id="c-claude-st"></span></div>
+        <span class="muted">예배 순서를 나누고 제목·요약을 쓰는 AI예요. Claude 유료 구독 계정으로 로그인해요.</span>
+        <div class="acts"><button class="btn primary small" id="claude-login">로그인</button><button class="btn small" id="claude-check">연결 확인</button><span class="muted" id="claude-msg"></span></div>
+        <details><summary class="muted" style="cursor:pointer;margin-top:8px">로그인 방법</summary>
+          <ol class="how">
+            <li>[로그인]을 누르면 터미널 창이 열려요. 처음 나오는 질문은 엔터로 넘어가세요.</li>
+            <li>로그인 방법은 맨 위 <b>Claude 계정(구독)</b>을 고르고 엔터.</li>
+            <li>브라우저가 열리면 Claude 계정으로 로그인하고 <b>승인</b>을 누르세요.</li>
+            <li>성공 메시지가 나오면 터미널을 닫고 [연결 확인]을 누르세요.</li>
+          </ol></details>
+      </div>
+    </div>
+    <div class="conn" id="c-youtube">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg></div>
+      <div class="grow">
+        <div class="row"><b class="grow">유튜브 채널</b><span class="badge" id="c-youtube-st"></span></div>
+        <span class="muted" id="c-youtube-sub">교회 유튜브 채널을 가진 구글 계정으로 로그인해요.</span>
+        <div class="acts"><button class="btn primary small" id="yt-connect">구글 계정으로 로그인</button><button class="btn small hide" id="yt-disconnect">다른 채널로 바꾸기</button><span class="muted" id="yt-msg"></span></div>
+        <details><summary class="muted" style="cursor:pointer;margin-top:8px">로그인 방법</summary>
+          <ol class="how">
+            <li>브라우저에 구글 로그인 화면이 열려요. 교회 채널을 가진 계정으로 로그인하세요.</li>
+            <li>채널을 고르라고 하면 <b>교회 채널</b>을 고르세요.</li>
+            <li>“확인하지 않은 앱” 화면이 나오면 <b>고급</b> → <b>이동</b>을 누르세요. 우리 교회만 쓰는 프로그램이라 나오는 화면이에요.</li>
+            <li>권한은 모두 체크하고 <b>계속</b>. “연결됐어요”가 나오면 창을 닫으세요.</li>
+            <li>썸네일까지 올리려면 <a href="https://www.youtube.com/verify" target="_blank">유튜브 전화번호 인증</a>을 한 번 해 주세요.</li>
+          </ol></details>
+      </div>
+    </div>
+    <div class="conn" id="c-fcp">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h13"/><circle cx="19" cy="15.5" r="2.5"/></svg></div>
+      <div class="grow">
+        <div class="row"><b class="grow">파이널컷 프로</b><span class="badge" id="c-fcp-st"></span></div>
+        <span class="muted">컷·자막·로고·썸네일 자리가 다 들어간 파이널컷 프로젝트를 자동으로 열어 드려요. 파이널컷에서 다듬고 내보낸 뒤, [만든 영상]에서 유튜브에 올리면 돼요.</span>
+        <div class="acts"><label class="check" style="padding:0"><input type="checkbox" id="fcp-default"><span>파이널컷에서 마무리하기를 기본으로</span></label></div>
+      </div>
+    </div>
+    <div class="conn" id="c-logo">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></div>
+      <div class="grow">
+        <div class="row"><b class="grow">교회 로고</b><span class="badge" id="c-logo-st"></span></div>
+        <span class="muted">모든 영상 구석과 썸네일에 들어가요. 배경이 투명한 PNG가 가장 좋아요.</span>
+        <div class="acts"><img id="logo-prev" class="logo-prev hide" alt=""><button class="btn small" id="pick-logo">로고 파일 고르기</button></div>
+      </div>
+    </div>
+    <div class="conn" id="c-church">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v5M9.5 4.5h5M5 21V11l7-4 7 4v10M10 21v-5h4v5"/></svg></div>
+      <div class="grow">
+        <div class="row"><b class="grow">교회 정보</b><span class="badge" id="c-church-st"></span></div>
+        <span class="muted">유튜브 제목·설명과 이름 자막에 쓰여요.</span>
+        <div class="fields" style="margin-top:12px">
+          <div class="field"><label>교회 이름</label><input type="text" id="g_church_name" placeholder="새빛교회"></div>
+          <div class="field"><label>예배 이름</label><input type="text" id="g_service_name" placeholder="주일예배"></div>
+          <div class="field"><label>설교자</label><input type="text" id="g_pastor_name" placeholder="홍길동 목사"></div>
+          <div class="field"><label>찬양팀</label><input type="text" id="g_praise_team" placeholder="시온찬양팀"></div>
+        </div>
+        <div class="acts"><button class="btn small primary" id="church-save">저장</button><span class="muted" id="church-msg"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 설정 ───────── -->
+<section id="tab-settings" class="hide">
+  <h1>설정</h1>
+  <p class="lead">한 번 정해 두면 매주 그대로 써요.</p>
+  <div class="panel">
+    <h3>화면</h3>
+    <div class="fields">
+      <div class="field"><label>로고 위치</label><select id="s_logo_position"><option value="top-left">왼쪽 위</option><option value="top-right">오른쪽 위</option><option value="bottom-left">왼쪽 아래</option><option value="bottom-right">오른쪽 아래</option></select></div>
+      <div class="field"><label>로고 크기</label><select id="s_logo_width_ratio"><option value="0.09">작게</option><option value="0.13">보통</option><option value="0.17">크게</option></select></div>
+      <div class="field"><label>얼굴 쪽 확대 <span class="muted">(찬양 빼고)</span></label><select id="s_face_zoom"><option value="1">안 함</option><option value="1.15">살짝</option><option value="1.3">조금 더</option></select></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>유튜브</h3>
+    <div class="fields">
+      <div class="field"><label>태그 <span class="muted">(쉼표로 구분)</span></label><input type="text" id="s_youtube_tags"></div>
+      <div class="field"><label>카테고리</label><select id="s_youtube_category_id"><option value="29">비영리/사회운동</option><option value="22">인물/블로그</option><option value="27">교육</option></select></div>
+    </div>
+    <div class="field" style="margin-top:14px"><label>설명 맨 아래 들어갈 글</label><textarea id="s_description_footer"></textarea></div>
+    <p class="muted" style="margin:16px 0 8px">재생목록 <span>(재생목록 주소의 list= 뒷부분, 안 쓰면 비워 두기)</span></p>
+    <div class="fields" id="playlists"></div>
+  </div>
+  <div class="panel">
+    <h3>영상 제목 모양</h3>
+    <p class="muted" style="margin-top:-6px">한 줄에 <b>순서 = 모양</b>. {날짜} {예배} {예배이름} {본문} {설교제목} {이름} {순서}</p>
+    <textarea id="s_title_formats" rows="6"></textarea>
+  </div>
+  <div class="panel">
+    <h3>자막에서 자주 틀리는 말</h3>
+    <p class="muted" style="margin-top:-6px">한 줄에 하나씩 <b>틀린말 = 바른말</b>. 성도님 이름, 교회 이름을 적어 두면 좋아요.</p>
+    <textarea id="s_word_fixes" placeholder="하나님에 은혜 = 하나님의 은혜"></textarea>
+  </div>
+  <div class="panel">
+    <h3>자동 시작</h3>
+    <label class="check"><input type="checkbox" id="s_watch_folder"><span>바탕화면 ‘예배영상 넣는곳’ 폴더에 영상을 넣으면 자동으로 시작</span></label>
+  </div>
+  <button class="btn primary big" id="save">저장</button>
+</section>
+</main>
+</div>
+
+<!-- 썸네일 바꾸기 창 -->
+<div class="modal hide" id="rethumb">
+  <div>
+    <div class="row" style="margin-bottom:6px"><h3 class="grow" style="margin:0;font-size:17px" id="rt-title">썸네일 바꾸기</h3><button class="btn ghost small" id="rt-close">닫기</button></div>
+    <p class="muted" style="margin:0 0 16px" id="rt-sub">눈을 뜨고 정면을 본 장면 위주로 골랐어요. 마음에 드는 사진을 누르고 [적용]을 누르세요.</p>
+    <div id="rt-body"></div>
+    <div class="row" style="margin-top:16px"><button class="btn primary" id="rt-apply" disabled>적용</button><span class="muted" id="rt-msg"></span></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Church-App": "1"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || "문제가 생겼어요");
+  return j;
+};
+const h = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const img = (p) => "/api/file?path=" + encodeURIComponent(p);
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+let INFO = null, VIDEO = "", poll = null, PICKS = {};
+
+// ── 메뉴 ──
+document.querySelectorAll(".nav").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll(".nav").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  ["new", "results", "connect", "settings"].forEach(x => $("tab-" + x).classList.toggle("hide", x !== t));
+  if (t === "results") loadResults();
+  window.scrollTo(0, 0);
+}
+
+async function loadInfo() {
+  INFO = await api("/api/info");
+  const s = INFO.settings, o = INFO.opts;
+  $("brand-name").textContent = s.church_name && s.church_name !== "OO교회" ? s.church_name : "예배 영상";
+  $("brand-logo").classList.toggle("hide", !INFO.has_logo);
+  if (INFO.has_logo) $("brand-logo").src = "/api/logo?" + Date.now();
+  $("brand-text").classList.toggle("hide", INFO.has_logo);
+  // 새 영상
+  $("parts").innerHTML = INFO.parts.map(p => `<label class="chip"><input type="checkbox" value="${p.key}" ${o.parts.includes(p.key) ? "checked" : ""}>${p.label}</label>`).join("");
+  CHECKS.forEach(k => { if (k in o) $(k).checked = !!o[k]; });
+  const radio = document.querySelector(`input[name=output][value="${o.output}"]`); if (radio) radio.checked = true;
+  $("shorts_count").value = String(o.shorts_count || 2);
+  $("privacy").value = o.privacy || "private";
+  $("watch-hint").classList.toggle("hide", !s.watch_folder);
+  // 설정
+  for (const k of Object.keys(s)) { const el = $("s_" + k); if (!el) continue; if (el.type === "checkbox") el.checked = !!s[k]; else el.value = s[k]; }
+  $("playlists").innerHTML = Object.keys(s.playlists).map(k => `<div class="field"><label>${({"기도": "대표기도", "전체예배": "전체 예배"})[k] || k}</label><input type="text" data-pl="${k}" value="${h(s.playlists[k] || "")}"></div>`).join("");
+  renderConnect(); outputChanged(); renderSummary();
+}
+
+// ── 계정 연결 ──
+function badge(id, ok, yes, no) { $(id).className = "badge " + (ok ? "ok" : "no"); $(id).textContent = ok ? yes : no; }
+function renderConnect() {
+  const s = INFO.settings;
+  const need = [["claude", INFO.claude_ok], ["youtube", INFO.youtube_connected], ["logo", INFO.has_logo], ["church", INFO.church_done]];
+  badge("c-claude-st", INFO.claude_ok, "연결됨", INFO.claude_installed ? "연결 필요" : "설치 필요");
+  badge("c-youtube-st", INFO.youtube_connected, "연결됨", "연결 필요");
+  badge("c-logo-st", INFO.has_logo, "넣음", "필요");
+  badge("c-church-st", INFO.church_done, "저장됨", "필요");
+  $("c-fcp-st").className = "badge" + (INFO.fcp_installed ? " ok" : ""); $("c-fcp-st").textContent = INFO.fcp_installed ? "설치됨" : "없음";
+  $("fcp-default").checked = INFO.opts.output === "fcp"; $("fcp-default").disabled = !INFO.fcp_installed;
+  $("c-youtube-sub").textContent = INFO.youtube_connected && s.youtube_channel ? "연결된 채널: " + s.youtube_channel : "교회 유튜브 채널을 가진 구글 계정으로 로그인해요.";
+  $("yt-connect").textContent = INFO.youtube_connected ? "다시 로그인" : "구글 계정으로 로그인";
+  $("yt-disconnect").classList.toggle("hide", !INFO.youtube_connected);
+  const ys = INFO.youtube_status || {};
+  $("yt-msg").textContent = ys.state === "error" ? ys.message : (ys.state === "waiting" && !INFO.youtube_connected ? "브라우저에서 로그인을 마쳐 주세요" : "");
+  $("logo-prev").classList.toggle("hide", !INFO.has_logo); if (INFO.has_logo) $("logo-prev").src = "/api/logo?" + Date.now();
+  ["church_name", "service_name", "pastor_name", "praise_team"].forEach(k => {
+    const el = $("g_" + k);
+    if (document.activeElement !== el) el.value = (k === "church_name" && s[k] === "OO교회") || (k === "pastor_name" && s[k] === "홍길동 목사") ? "" : (s[k] || "");
+  });
+  const n = need.filter(x => x[1]).length;
+  $("conn-count").textContent = n === need.length ? "모두 연결됐어요. 이제 영상만 넣으면 돼요." : `필수 ${need.length}개 중 ${n}개 연결됨`;
+  $("conn-bar").style.width = (n / need.length * 100) + "%";
+  $("connect-dot").classList.toggle("hide", n === need.length);
+  const left = need.filter(x => !x[1]).length;
+  $("setup-warn").innerHTML = left ? `아직 연결이 ${left}개 남았어요. <a href="#" onclick="showTab('connect');return false">계정 연결</a>을 먼저 끝내 주세요.` : "";
+  $("setup-warn").classList.toggle("hide", !left);
+  $("foot").textContent = INFO.youtube_connected && s.youtube_channel ? s.youtube_channel : "";
+  return left;
+}
+$("claude-login").onclick = () => api("/api/claude-login", {});
+$("claude-check").onclick = async () => {
+  $("claude-msg").innerHTML = `<span class="spinner"></span> 확인 중 (최대 30초)`;
+  const r = await api("/api/claude-check").catch(e => ({ok: false, message: e.message}));
+  $("claude-msg").textContent = r.ok ? "" : r.message;
+  await loadInfo();
+};
+$("yt-connect").onclick = async () => {
+  if (!INFO.has_google_client) return alert("프로그램에 구글 연결 정보가 빠져 있어요. 프로그램을 만든 사람에게 알려 주세요.");
+  await api("/api/youtube-connect", {});
+  const until = Date.now() + 5 * 60 * 1000;
+  const t = setInterval(async () => {
+    await loadInfo();
+    const st = (INFO.youtube_status || {}).state;
+    if (st === "ok" || st === "error" || Date.now() > until) clearInterval(t);
+  }, 3000);
+  loadInfo();
+};
+$("yt-disconnect").onclick = async () => {
+  if (!confirm("지금 채널에서 로그아웃할까요? 다른 채널로 다시 로그인하면 돼요.")) return;
+  await api("/api/youtube-disconnect", {}); loadInfo();
+};
+$("fcp-default").onchange = async (e) => {
+  const o = {...INFO.opts, output: e.target.checked ? "fcp" : "mp4"};
+  await api("/api/settings", {default_opts: o}); await loadInfo();
+  toast(e.target.checked ? "파이널컷에서 마무리하도록 바꿨어요" : "자동 완성으로 바꿨어요");
+};
+$("pick-logo").onclick = async () => { const r = await api("/api/pick-logo", {}); if (r.ok) loadInfo(); };
+$("church-save").onclick = async () => {
+  const data = {};
+  for (const k of ["church_name", "service_name", "pastor_name", "praise_team"]) data[k] = $("g_" + k).value.trim();
+  if (!data.church_name || !data.pastor_name) { $("church-msg").textContent = "교회 이름과 설교자는 꼭 적어 주세요."; return; }
+  await api("/api/settings", data); $("church-msg").textContent = ""; toast("저장했어요"); await loadInfo();
+};
+
+// ── 새 영상 ──
+$("pick").onclick = async () => {
+  const r = await api("/api/pick-video", {});
+  if (r.path) { VIDEO = r.path; $("video-name").textContent = r.name; $("video-sub").textContent = "다른 영상을 고르려면 다시 누르세요"; $("drop").classList.add("has"); $("pick").textContent = "다시 고르기"; $("pick").classList.remove("primary"); }
+};
+$("open-watch").onclick = (e) => { e.preventDefault(); api("/api/open-watch", {}); };
+const CHECKS = ["subtitles", "fix_typos", "subtitles_praise", "name_cards", "cut_silence", "cut_ai", "cut_sermon", "style_fx", "loudnorm", "logo", "thumbnails", "shorts", "full_service", "youtube"];
+const OUTPUT_DESC = {mp4: "편집한 영상까지 바로 만들고 유튜브에 올려요.", fcp: "컷·자막·로고가 다 들어간 파이널컷 프로젝트를 열어 드려요. 확인하고 내보내기만 하세요.", resolve: "리졸브에서 가져올 타임라인 파일과 자막 파일을 만들어요."};
+function outputChanged() {
+  const v = document.querySelector("input[name=output]:checked").value;
+  $("output-desc").textContent = OUTPUT_DESC[v];
+  $("yt-label").textContent = v === "mp4" ? "다 만들면 유튜브에 올리기" : "내보낸 뒤 [만든 영상]에서 버튼 한 번으로 올리기";
+}
+document.querySelectorAll("input[name=output]").forEach(r => r.addEventListener("change", outputChanged));
+function collectOpts() {
+  const opts = {parts: [...document.querySelectorAll("#parts input:checked")].map(x => x.value), output: document.querySelector("input[name=output]:checked").value, shorts_count: +$("shorts_count").value, privacy: $("privacy").value};
+  CHECKS.forEach(k => opts[k] = $(k).checked);
+  return opts;
+}
+function renderSummary() {
+  const o = collectOpts(), L = [];
+  const names = Object.fromEntries((INFO ? INFO.parts : []).map(p => [p.key, p.label]));
+  if (o.parts.length) L.push(`순서별 영상: ${o.parts.map(p => names[p] || p).join(", ")}`);
+  if (o.subtitles) L.push("자막" + (o.fix_typos ? "과 오타 고치기" : ""));
+  if (o.name_cards) L.push("이름 자막 (기도하신 분, 설교 제목)");
+  if (o.style_fx) L.push("제목 화면, 성경 구절 자막");
+  if (o.thumbnails) L.push("썸네일 (사진은 직접 골라요)");
+  if (o.shorts) L.push(`설교 쇼츠 ${o.shorts_count}개`);
+  if (o.full_service) L.push("전체 예배 영상");
+  if (o.logo) L.push("교회 로고");
+  if (o.loudnorm) L.push("소리 크기 맞추기");
+  L.push("설교 요약과 단체방 공유 문구");
+  if (o.output !== "mp4") L.push(o.output === "fcp" ? "파이널컷에서 마무리" : "다빈치 리졸브에서 마무리");
+  if (o.youtube) L.push(o.output === "mp4" ? `유튜브에 올리기 (${$("privacy").selectedOptions[0].text.split(" ")[0]})` : "유튜브는 버튼 한 번으로");
+  $("plan-summary").innerHTML = L.map(x => `<li>${h(x)}</li>`).join("");
+}
+$("tab-new").addEventListener("change", renderSummary);
+$("save-default").onclick = async () => { await api("/api/settings", {default_opts: collectOpts()}); toast("기본값으로 저장했어요"); };
+$("start").onclick = async () => {
+  if (!VIDEO) return alert("먼저 예배 영상을 골라 주세요.");
+  const opts = {video: VIDEO, ...collectOpts(), pick_thumbs: true};
+  if (!opts.parts.length && !opts.shorts && !opts.full_service) return alert("나눌 순서를 하나 이상 골라 주세요.");
+  ["date", "sermon_title", "scripture", "prayer_person", "recite_person"].forEach(k => opts[k] = $(k).value);
+  try { await api("/api/start", opts); } catch (e) { return alert(e.message); }
+  watch();
+};
+
+// ── 진행 ──
+const STAGES = [["음성 인식", /음성인식/], ["순서 나누기", /순서를 나누|컷편집 계산/], ["썸네일 고르기", /썸네일 사진|썸네일을 골라/], ["영상 만들기", /영상 만드는|프로젝트 파일|쇼츠|썸네일 만드는|전체 예배/], ["유튜브", /유튜브|올리는/]];
+function stageOf(step) { let k = 0; STAGES.forEach((s, i) => { if (s[1].test(step)) k = i; }); return k; }
+function watch() {
+  $("new-form").classList.add("hide"); $("run").classList.remove("hide"); $("done-acts").classList.add("hide");
+  showTab("new");
+  clearInterval(poll);
+  const tick = async () => {
+    const s = await api("/api/status").catch(() => null);
+    if (!s) return;
+    const fin = !s.running;
+    const k = fin && !s.error ? STAGES.length : stageOf(s.step || "");
+    $("steps").innerHTML = STAGES.map((x, i) => `<li class="${i < k ? "done" : i === k ? "now" : ""}"><i></i>${x[0]}</li>`).join("");
+    $("run-title").textContent = fin ? (s.error ? "문제가 생겼어요" : "다 만들었어요") : "만드는 중";
+    $("step").textContent = s.error ? s.error : (fin ? "만든 영상에서 확인하고 유튜브에 올릴 수 있어요." : s.step);
+    $("step-sub").textContent = fin ? "" : `${Math.round(s.progress * 100)}%`;
+    $("log").textContent = s.log.join("\n"); $("log").scrollTop = 1e9;
+    renderPick(s.choose);
+    if (fin) { clearInterval(poll); poll = null; $("done-acts").classList.remove("hide"); $("run-lead").classList.add("hide"); }
+  };
+  tick(); poll = setInterval(tick, 1500);
+}
+let PICK_SIG = "";
+function renderPick(board) {
+  $("pick-panel").classList.toggle("hide", !board);
+  if (!board) { PICK_SIG = ""; return; }
+  const sig = board.map(b => b.key).join("|");
+  if (sig === PICK_SIG) return;
+  PICK_SIG = sig; PICKS = {};
+  board.forEach(b => PICKS[b.key] = 0);
+  $("pick-list").innerHTML = board.map(b => `<div class="pick-part"><h3>${h(b.label)}</h3><div class="thumbs">${b.cands.map((c, i) =>
+    `<button class="thumb ${i === 0 ? "on" : ""}" data-key="${h(b.key)}" data-i="${i}"><img src="${img(c.img)}" loading="lazy"><span class="n">${i + 1}</span></button>`).join("")}</div></div>`).join("");
+  $("pick-list").querySelectorAll(".thumb").forEach(t => t.onclick = () => {
+    $("pick-list").querySelectorAll(`.thumb[data-key="${CSS.escape(t.dataset.key)}"]`).forEach(x => x.classList.remove("on"));
+    t.classList.add("on"); PICKS[t.dataset.key] = +t.dataset.i;
+  });
+  $("pick-panel").scrollIntoView({behavior: "smooth"});
+}
+$("pick-done").onclick = async () => { try { await api("/api/choose", {chosen: PICKS}); toast("고른 사진으로 계속 만들어요"); } catch (e) { alert(e.message); } };
+$("go-results").onclick = () => showTab("results");
+$("new-again").onclick = () => { $("run").classList.add("hide"); $("new-form").classList.remove("hide"); $("run-lead").classList.remove("hide"); };
+
+// ── 만든 영상 ──
+async function loadResults() {
+  const list = await api("/api/results");
+  window._results = list;
+  if (!list.length) { $("results").innerHTML = `<div class="panel muted">아직 만든 영상이 없어요.</div>`; return; }
+  $("results").innerHTML = list.map((m, ri) => {
+    const mode = {mp4: "", fcp: "파이널컷", resolve: "다빈치 리졸브"}[m.mode];
+    const items = m.items.map((it, ii) => {
+      const pic = it.thumb || it.preview, vert = !it.thumb && it.preview;
+      const tag = it.type === "쇼츠" ? "쇼츠" : ({"기도": "대표기도", "말씀암송": "성경암송", "전체예배": "전체 예배"})[it.type] || it.type;
+      const acts = [];
+      if (it.file) acts.push(`<button class="btn small" onclick="openPath(${ri},${ii})">재생</button>`);
+      if (it.youtube_url) acts.push(`<a class="btn small" href="${h(it.youtube_url)}" target="_blank">유튜브에서 보기</a>`);
+      else if (it.file) acts.push(`<button class="btn small" onclick="upload(${ri},${ii},false)">유튜브 올리기</button>`);
+      if (!it.youtube_url && (m.mode !== "mp4" || !it.file)) acts.push(`<button class="btn small" onclick="upload(${ri},${ii},true)">내보낸 파일로 올리기</button>`);
+      if (it.thumb_info) acts.push(`<button class="btn small ghost" onclick="openRethumb(${ri},${ii})">썸네일 바꾸기</button>`);
+      const dur = it.duration ? `${Math.floor(it.duration / 60)}분 ${it.duration % 60}초` : "";
+      return `<div class="item"><div class="pic ${vert ? "vert" : ""}">${pic ? `<img src="${img(pic)}&v=${Date.now()}">` : ""}<span class="tag">${h(tag)}</span>${it.youtube_url ? `<span class="live">올림</span>` : ""}</div>
+        <div class="body"><div class="title">${h(it.title)}</div><span class="muted">${dur}</span><div class="acts">${acts.join("")}</div></div></div>`;
+    }).join("");
+    const fcp = m.fcpxml ? `<button class="btn small" onclick="openFcp(${ri})">${m.mode === "fcp" ? "파이널컷에서 열기" : "타임라인 파일 보기"}</button>` : "";
+    const left = m.items.some(i => i.file && !i.youtube_url);
+    return `<div class="panel"><div class="res-head"><h3 class="grow">${h(m.name)} ${mode ? `<span class="badge">${mode}</span>` : ""}</h3>
+      <button class="btn small" onclick="openDir(${ri})">폴더 열기</button>${fcp}${left ? `<button class="btn small primary" onclick="uploadAll(${ri})">모두 유튜브에 올리기</button>` : ""}</div>
+      <div class="items">${items}</div>
+      ${m.share ? `<div style="margin-top:18px"><div class="row" style="margin-bottom:8px"><b class="grow" style="font-size:14px">단체방 공유 문구</b><button class="btn small" onclick="copyShare(${ri}, this)">복사</button></div><div class="share">${h(m.share)}</div></div>` : ""}</div>`;
+  }).join("");
+}
+async function copyShare(ri, btn) {
+  const t = window._results[ri].share;
+  try { await navigator.clipboard.writeText(t); } catch { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  btn.textContent = "복사됨"; setTimeout(() => btn.textContent = "복사", 2000);
+}
+const R = (ri) => window._results[ri];
+async function openPath(ri, ii) { await api("/api/open", {path: R(ri).items[ii].file}); }
+async function openDir(ri) { await api("/api/open", {path: R(ri).dir}); }
+async function openFcp(ri) { const m = R(ri); await api("/api/open", {path: m.fcpxml, app: m.mode === "fcp" ? "fcp" : "", reveal: m.mode !== "fcp"}); }
+async function upload(ri, ii, pick) {
+  try { const r = await api("/api/upload", {dir: R(ri).dir, keys: [R(ri).items[ii].key], pick}); if (r.ok === false) return; } catch (e) { return alert(e.message); }
+  watch();
+}
+async function uploadAll(ri) {
+  try { await api("/api/upload", {dir: R(ri).dir, keys: R(ri).items.map(i => i.key), pick: false}); } catch (e) { return alert(e.message); }
+  watch();
+}
+
+// 썸네일 바꾸기
+let RT = null;
+async function openRethumb(ri, ii) {
+  const m = R(ri), it = m.items[ii];
+  RT = {dir: m.dir, key: it.key, t: null, cands: []};
+  $("rt-title").textContent = "썸네일 바꾸기 · " + it.title;
+  $("rt-body").innerHTML = `<p class="muted"><span class="spinner"></span> 영상에서 좋은 장면을 찾고 있어요. 설교는 1~3분 걸려요.</p>`;
+  $("rt-apply").disabled = true; $("rt-msg").textContent = "";
+  $("rethumb").classList.remove("hide");
+  const {job} = await api("/api/thumb-candidates", {dir: m.dir, key: it.key});
+  const t = setInterval(async () => {
+    if (!RT) return clearInterval(t);
+    const r = await api("/api/thumb-candidates?job=" + encodeURIComponent(job));
+    if (r.state === "running") return;
+    clearInterval(t);
+    if (r.state !== "done") { $("rt-body").innerHTML = `<p class="muted">${h(r.message || "후보를 찾지 못했어요")}</p>`; return; }
+    RT.cands = r.cands;
+    $("rt-body").innerHTML = `<div class="thumbs">${r.cands.map((c, i) => `<button class="thumb" data-i="${i}"><img src="${img(c.img)}&v=${Date.now()}"><span class="n">${i + 1}</span></button>`).join("")}</div>`;
+    $("rt-body").querySelectorAll(".thumb").forEach(b => b.onclick = () => {
+      $("rt-body").querySelectorAll(".thumb").forEach(x => x.classList.remove("on")); b.classList.add("on");
+      RT.t = RT.cands[+b.dataset.i].t; $("rt-apply").disabled = false;
+    });
+  }, 2000);
+}
+$("rt-close").onclick = () => { RT = null; $("rethumb").classList.add("hide"); };
+$("rt-apply").onclick = async () => {
+  $("rt-apply").disabled = true; $("rt-msg").innerHTML = `<span class="spinner"></span> 적용 중`;
+  try { const r = await api("/api/thumb-set", {dir: RT.dir, key: RT.key, t: RT.t}); toast(r.message); RT = null; $("rethumb").classList.add("hide"); loadResults(); }
+  catch (e) { $("rt-msg").textContent = e.message; $("rt-apply").disabled = false; }
+};
+
+// ── 설정 저장 ──
+$("save").onclick = async () => {
+  const data = {playlists: {}};
+  for (const k of Object.keys(INFO.settings)) { const el = $("s_" + k); if (el) data[k] = el.type === "checkbox" ? el.checked : el.value; }
+  data.logo_width_ratio = +data.logo_width_ratio; data.face_zoom = +data.face_zoom;
+  document.querySelectorAll("[data-pl]").forEach(x => data.playlists[x.dataset.pl] = x.value.trim());
+  await api("/api/settings", data); await loadInfo(); toast("저장했어요");
+};
+
+loadInfo().then(async () => {
+  const s = await api("/api/status");
+  if (s.running) watch();
+  else if (renderConnect()) showTab("connect");
+});
+setInterval(async () => {   // 폴더에 넣어 자동으로 시작된 작업도 보여 주기
+  if (poll) return;
+  const s = await api("/api/status").catch(() => ({}));
+  if (s.running) watch();
+}, 10000);
+</script>
+</body>
+</html>

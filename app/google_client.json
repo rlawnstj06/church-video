@@ -1,0 +1,13 @@
+{
+ "installed": {
+  "client_id": "1055939744348-g2mn369rkpftg033kqpvgg2pnm6i61tg.apps.googleusercontent.com",
+  "project_id": "church-video-516106",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_secret": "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",
+  "redirect_uris": [
+   "http://localhost"
+  ]
+ }
+}
