@@ -542,7 +542,7 @@ def render_part(video: Path, ranges: list, out: Path, work: Path, vinfo: dict,
         else:
             chain.append(f"[{v}]{zoom}[vz]")
         v = "vz"
-    if (cs_out or quotes) and has_subtitle_filter():
+    if False and (cs_out or quotes) and has_subtitle_filter():   # 맥마다 ffmpeg 자막 기능이 달라서 쓰지 않음
         ass = work / f"자막_{hashlib.md5(out.stem.encode()).hexdigest()[:10]}.ass"  # 제목의 쉼표·따옴표가 필터를 깨지 않게
         u = min(w, h)   # 세로 영상에서도 글씨가 너무 커지지 않게 짧은 쪽 기준
         # 참고한 교회 영상처럼 너무 크지 않게, 얇은 테두리 + 옅은 그림자
@@ -550,10 +550,11 @@ def render_part(video: Path, ranges: list, out: Path, work: Path, vinfo: dict,
                   quotes=quotes)
         chain.append(f"[{v}]subtitles={ass.name}:fontsdir={FONTS_DIR}[vs]")
         v = "vs"
-    elif cs_out:   # 맥의 ffmpeg에 자막 기능이 없으면 그림으로 그려서 올림
+    elif cs_out:   # 자막은 항상 그림으로 그려서 올림 (맥의 ffmpeg 기능과 상관없이 똑같이 나오게)
         u = min(w, h)
         st = sub_track(cs_out, w, h, round(u * 0.042), max(2, round(u * 0.0035)), work, out.stem,
                        margin_v=round(h * 0.07), quotes=quotes)
+        log(f"  자막 {len(cs_out)}줄 넣음" if st else "  자막 없음 (넣을 말이 없어요)")
         if st:
             head += ["-f", "concat", "-safe", "0", "-i", str(st[0])]
             chain.append(f"[{n_in}:v]format=rgba[sb]")
@@ -665,15 +666,18 @@ def render_short(video: Path, t0: float, t1: float, out: Path, work: Path,
         "[base][1:v]overlay=0:0[t]",
     ]
     v = "t"
-    if cs_out and has_subtitle_filter():
+    if not cs_out:
+        log("  쇼츠 자막 없음 (자막 켜기가 꺼져 있거나 그 부분에 알아들은 말이 없어요)")
+    if False and cs_out and has_subtitle_filter():   # 맥마다 ffmpeg 자막 기능이 달라서 쓰지 않음
         ass = work / f"자막_{hashlib.md5(out.stem.encode()).hexdigest()[:10]}.ass"  # 제목의 쉼표·따옴표가 필터를 깨지 않게
         # 영상 바로 아래에 큰 자막
         write_ass(cs_out, ass, SH_W, SH_H, 80, SH_H - SH_VIDEO_Y - SH_VIDEO_H - 260, 4, align=8,
                   top=SH_VIDEO_Y + SH_VIDEO_H + 50)
         chain.append(f"[t]subtitles={ass.name}:fontsdir={FONTS_DIR}[v]")
         v = "v"
-    elif cs_out:   # 맥의 ffmpeg에 자막 기능이 없으면 그림으로 그려서 올림
+    elif cs_out:   # 자막은 항상 그림으로 그려서 올림 (맥의 ffmpeg 기능과 상관없이 똑같이 나오게)
         st = sub_track(cs_out, SH_W, SH_H, 80, 4, work, out.stem, align=8, top=SH_VIDEO_Y + SH_VIDEO_H + 50)
+        log(f"  쇼츠 자막 {len(cs_out)}줄 넣음" if st else "  쇼츠 자막 없음 (넣을 말이 없어요)")
         if st:
             head += ["-f", "concat", "-safe", "0", "-i", str(st[0])]
             chain.append("[2:v]format=rgba[sb]")

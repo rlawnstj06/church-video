@@ -55,6 +55,19 @@ def font(name: str):
     return FileResponse(f)
 
 
+def _version() -> str:
+    """지금 켜진 프로그램 버전 (깃허브에 올린 번호 앞 7자리와 날짜). 아빠 맥에 새 버전이 들어갔는지 확인용."""
+    try:
+        r = subprocess.run(["git", "-C", str(APP_DIR), "log", "-1", "--format=%h %cd", "--date=format:%m월 %d일 %H:%M"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+        return r.stdout.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+VERSION = _version()
+
+
 @app.get("/api/info")
 def info():
     s = pipeline.load_settings()
@@ -66,6 +79,7 @@ def info():
             "has_google_client": (BASE / "client_secret.json").exists() or (BASE / "app" / "google_client.json").exists(),
             "youtube_connected": (BASE / "youtube_token.json").exists(),
             "youtube_status": YT_STATUS,
+            "version": VERSION,
             "claude_installed": bool(claude_cli.find_claude()),
             "claude_ok": bool(s.get("claude_ok")),
             "church_done": bool(s["church_name"].strip() and s["pastor_name"].strip()) and s["church_name"] != "OO교회" and s["pastor_name"] != "홍길동 목사",

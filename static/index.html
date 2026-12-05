@@ -485,7 +485,8 @@ function renderConnect() {
   const left = need.filter(x => !x[1]).length;
   $("setup-warn").innerHTML = left ? `아직 연결이 ${left}개 남았어요. <a href="#" onclick="showTab('connect');return false">계정 연결</a>을 먼저 끝내 주세요.` : "";
   $("setup-warn").classList.toggle("hide", !left);
-  $("foot").textContent = INFO.youtube_connected && s.youtube_channel ? s.youtube_channel : "";
+  $("foot").textContent = [INFO.youtube_connected && s.youtube_channel ? s.youtube_channel : "",
+                           INFO.version ? "버전 " + INFO.version : ""].filter(Boolean).join(" · ");
   return left;
 }
 $("claude-login").onclick = () => api("/api/claude-login", {});
