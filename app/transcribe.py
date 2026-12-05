@@ -101,15 +101,46 @@ def _clean(segs: list) -> list:
     return out
 
 
+def _split_by_words(seg: dict, gap: float = 0.7, max_len: float = 10.0) -> list:
+    """단어별 시각으로 줄을 다시 나눔: 줄의 시작·끝을 실제 첫 단어·마지막 단어에 맞추고,
+    말이 잠깐 끊기는 곳(0.7초 이상)에서 줄을 나눔. 자막이 말보다 먼저/늦게 뜨는 문제를 막음."""
+    words = [w for w in seg.get("words") or [] if str(w.get("word", "")).strip()]
+    if not words:
+        return [seg]
+    out, cur = [], []
+    for w in words:
+        if cur and (float(w["start"]) - float(cur[-1]["end"]) >= gap or float(w["end"]) - float(cur[0]["start"]) > max_len):
+            out.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        out.append(cur)
+    res = []
+    for ws in out:
+        text = "".join(str(w["word"]) for w in ws).strip()
+        if text:
+            res.append({"start": round(float(ws[0]["start"]), 2), "end": round(float(ws[-1]["end"]), 2), "text": text,
+                        "no_speech_prob": seg.get("no_speech_prob", 0), "avg_logprob": seg.get("avg_logprob", 0)})
+    return res
+
+
 def transcribe(wav: Path, out_json: Path, model: str) -> list:
     if out_json.exists():
         return json.loads(out_json.read_text("utf-8"))
     import mlx_whisper
+    # word_timestamps: 단어마다 시각을 재서 자막을 실제 말에 맞춤
+    # hallucination_silence_threshold: 조용한 곳에서 지어낸 문장을 건너뜀
     r = mlx_whisper.transcribe(str(wav), path_or_hf_repo=model, language="ko",
-                               condition_on_previous_text=False, verbose=False)
-    segs = [{"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2),
-             "text": s["text"], "no_speech_prob": float(s.get("no_speech_prob", 0)),
-             "avg_logprob": float(s.get("avg_logprob", 0))} for s in r["segments"]]
+                               condition_on_previous_text=False, verbose=False,
+                               word_timestamps=True, hallucination_silence_threshold=2.0)
+    segs = []
+    for s in r["segments"]:
+        base = {"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2),
+                "text": s["text"], "no_speech_prob": float(s.get("no_speech_prob", 0)),
+                "avg_logprob": float(s.get("avg_logprob", 0)), "words": s.get("words")}
+        segs += _split_by_words(base)
+    for s in segs:
+        s.pop("words", None)
     segs = _clean(segs)
     out_json.write_text(json.dumps(segs, ensure_ascii=False, indent=1), "utf-8")
     return segs

@@ -450,14 +450,14 @@ def _run(opts: dict):
     step("음성인식 중 (1시간 30분 영상이면 10~20분 걸려요)", 0.03)
     wav = work / "audio.wav"
     transcribe.extract_audio(video, wav)
-    segs = transcribe.transcribe(wav, work / "transcript.json", s["whisper_model"])
+    segs = transcribe.transcribe(wav, work / "transcript_v2.json", s["whisper_model"])  # v2: 단어별 시각
     timeline = transcribe.sound_timeline(wav)
     log(f"받아쓰기 {len(segs)}줄")
 
     # 2. 순서 나누기 (옵션이 바뀌면 다시 물어봄)
     step("Claude가 예배 순서를 나누는 중", 0.40)
     key = json.dumps([sorted(opts["parts"]), opts.get("cut_ai"), opts.get("shorts"),
-                      opts.get("shorts_count"), bool(opts.get("full_service")), info, "v4"], ensure_ascii=False)
+                      opts.get("shorts_count"), bool(opts.get("full_service")), info, "v5"], ensure_ascii=False)
     pwork = work / ("plan_" + hashlib.md5(key.encode()).hexdigest()[:8])
     pwork.mkdir(exist_ok=True)
     plan = analyze.analyze(segs, timeline, info, s, opts, vinfo["duration"], pwork)
