@@ -58,9 +58,10 @@ def font(name: str):
 def _version() -> str:
     """지금 켜진 프로그램 버전 (깃허브에 올린 번호 앞 7자리와 날짜). 아빠 맥에 새 버전이 들어갔는지 확인용."""
     try:
-        r = subprocess.run(["git", "-C", str(APP_DIR), "log", "-1", "--format=%h %cd", "--date=format:%m월 %d일 %H:%M"],
+        r = subprocess.run(["git", "-C", str(APP_DIR), "log", "-1", "--format=%h %ci"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
-        return r.stdout.strip()
+        h, d, t = r.stdout.split()[:3]
+        return f"{h} ({int(d[5:7])}월 {int(d[8:10])}일 {t[:5]})"
     except Exception:  # noqa: BLE001
         return ""
 
