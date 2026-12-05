@@ -455,7 +455,8 @@ function renderConnect() {
   $("yt-connect").textContent = INFO.youtube_connected ? "다시 로그인" : "구글 계정으로 로그인";
   $("yt-disconnect").classList.toggle("hide", !INFO.youtube_connected);
   const ys = INFO.youtube_status || {};
-  $("yt-msg").textContent = ys.state === "error" ? ys.message : (ys.state === "waiting" && !INFO.youtube_connected ? "브라우저에서 로그인을 마쳐 주세요" : "");
+  $("yt-msg").textContent = ys.state === "error" ? ys.message : (ys.state === "waiting" ? ys.message + " 창을 닫았으면 버튼을 다시 누르세요." : "");
+  if (ys.state === "waiting") $("yt-connect").textContent = "로그인 창 다시 띄우기";
   $("logo-prev").classList.toggle("hide", !INFO.has_logo); if (INFO.has_logo) $("logo-prev").src = "/api/logo?" + Date.now();
   ["church_name", "service_name", "pastor_name", "praise_team"].forEach(k => {
     const el = $("g_" + k);

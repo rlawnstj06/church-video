@@ -127,9 +127,11 @@ def pick_secret():
 
 @app.post("/api/youtube-connect")
 def youtube_connect():
-    if YT_STATUS["state"] == "waiting":
+    from app import youtube
+    if YT_STATUS["state"] == "waiting" and youtube.reopen():   # 창을 닫았으면 새로 띄우기
         return {"ok": True}
-    YT_STATUS.update(state="waiting", message="브라우저에서 교회 유튜브 계정으로 허용해 주세요.")
+    YT_STATUS.update(state="waiting", message="브라우저에서 교회 유튜브 계정을 고르고 허용해 주세요. "
+                     "'확인하지 않은 앱' 화면이 나오면 [고급] → [교회 예배 영상(으)로 이동]을 누르세요.")
 
     def go():
         try:

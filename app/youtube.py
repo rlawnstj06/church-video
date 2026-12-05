@@ -45,14 +45,39 @@ def connect(base: Path) -> str:
     if not cf:
         raise RuntimeError("프로그램에 구글 연결 정보(google_client.json)가 없어요. 프로그램을 만든 사람에게 알려 주세요.")
     flow = InstalledAppFlow.from_client_secrets_file(str(cf), SCOPES)
+    _CURRENT["flow"] = flow
     # select_account: 계정·브랜드 채널 고르는 화면을 항상 보여 줌 / consent: 오래 유지되는 로그인 받기
-    creds = flow.run_local_server(port=0, timeout_seconds=300, prompt="select_account consent",
-                                  success_message="연결됐어요! 이 창을 닫고 예배 영상 사이트로 돌아가세요.")
+    try:
+        creds = flow.run_local_server(port=0, timeout_seconds=300, prompt=LOGIN_PROMPT,
+                                      success_message="연결됐어요! 이 창을 닫고 예배 영상 사이트로 돌아가세요.")
+    except Exception as e:  # noqa: BLE001
+        if "access_denied" in str(e):
+            raise RuntimeError("구글 화면에서 허용을 누르지 않아서 멈췄어요. 다시 눌러 주세요.") from None
+        if "Timed out" in str(e):
+            raise RuntimeError("5분 안에 허용하지 않아서 멈췄어요. 다시 눌러 주세요.") from None
+        raise
+    finally:
+        _CURRENT["flow"] = None
     if not creds:
         raise RuntimeError("5분 안에 허용하지 않아서 연결을 멈췄어요. 다시 눌러 주세요.")
     base.mkdir(parents=True, exist_ok=True)
     _token(base).write_text(creds.to_json())
     return channel_name(build("youtube", "v3", credentials=creds))
+
+
+LOGIN_PROMPT = "select_account consent"
+_CURRENT = {"flow": None}   # 지금 허용을 기다리는 로그인
+
+
+def reopen() -> bool:
+    """로그인 창을 닫았거나 '되돌리기'를 눌렀을 때: 기다리던 로그인에 맞는 구글 창을 새로 띄움."""
+    import webbrowser
+    flow = _CURRENT["flow"]
+    if not flow or not getattr(flow, "redirect_uri", None):
+        return False
+    url, _ = flow.authorization_url(prompt=LOGIN_PROMPT)   # 가장 최근 창 하나만 통함
+    webbrowser.open(url, new=1, autoraise=True)
+    return True
 
 
 def channel_name(yt) -> str:
