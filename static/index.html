@@ -618,12 +618,22 @@ async function loadResults() {
         <div class="body"><div class="title">${h(it.title)}</div><span class="muted">${dur}</span><div class="acts">${acts.join("")}</div></div></div>`;
     }).join("");
     const fcp = m.fcpxml ? `<button class="btn small" onclick="openFcp(${ri})">${m.mode === "fcp" ? "파이널컷에서 열기" : "타임라인 파일 보기"}</button>` : "";
-    const left = m.items.some(i => i.file && !i.youtube_url);
+    const left = m.items.some(i => !i.youtube_url && (i.file || m.mode !== "mp4"));   // 파이널컷이면 내보낸 파일을 골라서 올림
     return `<div class="panel"><div class="res-head"><h3 class="grow">${h(m.name)} ${mode ? `<span class="badge">${mode}</span>` : ""}</h3>
-      <button class="btn small" onclick="openDir(${ri})">폴더 열기</button>${fcp}${left ? `<button class="btn small primary" onclick="uploadAll(${ri})">모두 유튜브에 올리기</button>` : ""}</div>
+      <button class="btn small" onclick="openDir(${ri})">폴더 열기</button>${fcp}<button class="btn small" onclick="deleteResult(${ri})">지우기</button>${left ? `<button class="btn small primary" onclick="uploadAll(${ri})">모두 유튜브에 올리기</button>` : ""}</div>
       <div class="items">${items}</div>
       ${m.share ? `<div style="margin-top:18px"><div class="row" style="margin-bottom:8px"><b class="grow" style="font-size:14px">단체방 공유 문구</b><button class="btn small" onclick="copyShare(${ri}, this)">복사</button></div><div class="share">${h(m.share)}</div></div>` : ""}</div>`;
   }).join("");
+}
+async function deleteResult(ri) {
+  const m = R(ri);
+  const up = m.items.filter(i => i.youtube_url).length;
+  if (!confirm(`'${m.name}'을(를) 지울까요?
+
+영상·썸네일·파이널컷 프로젝트가 맥의 휴지통으로 가요. 휴지통을 비우기 전에는 되살릴 수 있어요.` +
+               (up ? `
+유튜브에 올린 영상 ${up}개는 지워지지 않아요.` : ""))) return;
+  try { await api("/api/delete-result", {dir: m.dir}); toast("휴지통으로 옮겼어요"); loadResults(); } catch (e) { alert(e.message); }
 }
 async function copyShare(ri, btn) {
   const t = window._results[ri].share;
