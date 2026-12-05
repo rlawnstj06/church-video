@@ -110,6 +110,76 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     path.write_text(head + "\n".join(ev) + "\n", "utf-8")
 
 
+def sub_track(cs: list, w: int, h: int, font_size: int, outline: int, work: Path, stem: str,
+              align: int = 2, margin_v: int = 0, top: int | None = None, quotes: list | None = None):
+    """ffmpeg에 자막 기능(libass)이 없을 때: 자막을 그림으로 그려 '그림 이어 붙이기' 목록을 만듦.
+    돌려주는 값: (목록 파일, 띠를 올릴 y) — ffmpeg에 -f concat 으로 넣고 overlay 하면 됨. 자막이 없으면 None.
+    모양은 write_ass와 같게: 흰 글씨 + 은은하게 번지는 검은 테두리, 가로 여백 w/12, 줄 바꿈은 폭에 맞춰."""
+    if quotes:
+        cs = [c for c in cs if not any(c[0] < b and a < c[1] for a, b, _, _ in quotes)]
+    cs = [c for c in cs if c[1] > c[0] and str(c[2]).strip()]
+    if not cs:
+        return None
+    font = fonts.weight("Medium", font_size)
+    maxw = w - 2 * (w // 12)
+    line_h = round(font_size * 1.28)
+    pad = outline * 4 + 6
+    rows = 3
+    band_h = rows * line_h + 2 * pad
+    y0 = (top - pad) if align == 8 and top is not None else (h - margin_v - band_h + pad)
+    d = work / f"자막그림_{hashlib.md5(stem.encode()).hexdigest()[:10]}"
+    d.mkdir(parents=True, exist_ok=True)
+
+    def wrap(text):
+        lines, cur = [], ""
+        for word in _ass_text(str(text)).split():
+            t = (cur + " " + word).strip()
+            if cur and font.getlength(t) > maxw:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = t
+        if cur:
+            lines.append(cur)
+        return lines[-rows:] if len(lines) > rows else lines
+
+    def draw(lines, path):
+        img = Image.new("RGBA", (w, band_h), (0, 0, 0, 0))
+        n = len(lines)
+        ys = [pad + i * line_h for i in range(n)] if align == 8 else \
+             [band_h - pad - (n - i) * line_h for i in range(n)]
+        shade = Image.new("RGBA", (w, band_h), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shade)
+        for ln, y in zip(lines, ys):
+            sd.text((w / 2, y), ln, font=font, anchor="ma", fill=(0, 0, 0, 170),
+                    stroke_width=outline + 1, stroke_fill=(0, 0, 0, 170))
+        img = Image.alpha_composite(img, shade.filter(ImageFilter.GaussianBlur(max(2, outline * 2) * 0.6)))
+        td = ImageDraw.Draw(img)
+        for ln, y in zip(lines, ys):
+            td.text((w / 2, y), ln, font=font, anchor="ma", fill=(255, 255, 255, 255),
+                    stroke_width=max(1, outline // 2), stroke_fill=(0, 0, 0, 140))
+        img.save(path)
+
+    blank = d / "blank.png"
+    Image.new("RGBA", (w, band_h), (0, 0, 0, 0)).save(blank)
+    q = lambda p: "file '" + p.resolve().as_posix().replace("'", "'\\''") + "'"
+    out, cur = ["ffconcat version 1.0"], 0.0
+    for k, (a, b, t) in enumerate(sorted(cs, key=lambda c: c[0])):
+        a = max(a, cur)
+        if b - a < 0.05:
+            continue
+        if a - cur > 0.001:
+            out += [q(blank), f"duration {a - cur:.3f}"]
+        png = d / f"{k:05d}.png"
+        draw(wrap(t), png)
+        out += [q(png), f"duration {b - a:.3f}"]
+        cur = b
+    out += [q(blank), "duration 1", q(blank)]
+    lst = d / "목록.ffconcat"
+    lst.write_text("\n".join(out) + "\n", "utf-8")
+    return lst, y0
+
+
 # ───────── 이름 자막 (영상 처음 몇 초, 왼쪽 아래) ─────────
 
 CARD_START, CARD_END = 1.0, 8.0
@@ -480,6 +550,16 @@ def render_part(video: Path, ranges: list, out: Path, work: Path, vinfo: dict,
                   quotes=quotes)
         chain.append(f"[{v}]subtitles={ass.name}:fontsdir={FONTS_DIR}[vs]")
         v = "vs"
+    elif cs_out:   # 맥의 ffmpeg에 자막 기능이 없으면 그림으로 그려서 올림
+        u = min(w, h)
+        st = sub_track(cs_out, w, h, round(u * 0.042), max(2, round(u * 0.0035)), work, out.stem,
+                       margin_v=round(h * 0.07), quotes=quotes)
+        if st:
+            head += ["-f", "concat", "-safe", "0", "-i", str(st[0])]
+            chain.append(f"[{n_in}:v]format=rgba[sb]")
+            chain.append(f"[{v}][sb]overlay=0:{st[1]}:eof_action=pass[vs]")
+            n_in += 1
+            v = "vs"
     for k, (qa, qb, ref, text) in enumerate(quotes or []):
         # 성경 구절 박스: 천천히 나타났다 사라짐
         qd = qb - qa
@@ -592,6 +672,13 @@ def render_short(video: Path, t0: float, t1: float, out: Path, work: Path,
                   top=SH_VIDEO_Y + SH_VIDEO_H + 50)
         chain.append(f"[t]subtitles={ass.name}:fontsdir={FONTS_DIR}[v]")
         v = "v"
+    elif cs_out:   # 맥의 ffmpeg에 자막 기능이 없으면 그림으로 그려서 올림
+        st = sub_track(cs_out, SH_W, SH_H, 80, 4, work, out.stem, align=8, top=SH_VIDEO_Y + SH_VIDEO_H + 50)
+        if st:
+            head += ["-f", "concat", "-safe", "0", "-i", str(st[0])]
+            chain.append("[2:v]format=rgba[sb]")
+            chain.append(f"[t][sb]overlay=0:{st[1]}:eof_action=pass[v]")
+            v = "v"
     amap = "0:a?"
     if audio:
         chain.append(f"[0:a]{_clean(clean)}{LOUD_SHORTS + ',' if loud else ''}{AUDIO_OUT}[af]")

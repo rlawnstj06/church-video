@@ -631,7 +631,8 @@ async function loadResults() {
       if (!it.youtube_url && (m.mode !== "mp4" || !it.file)) acts.push(`<button class="btn small" onclick="upload(${ri},${ii},true)">내보낸 파일로 올리기</button>`);
       if (it.thumb_info) acts.push(`<button class="btn small ghost" onclick="openRethumb(${ri},${ii})">썸네일 바꾸기</button>`);
       acts.push(`<button class="btn small ghost del" onclick="deleteItem(${ri},${ii})">지우기</button>`);
-      const dur = it.duration ? `${Math.floor(it.duration / 60)}분 ${it.duration % 60}초` : "";
+      let dur = it.duration ? `${Math.floor(it.duration / 60)}분 ${it.duration % 60}초` : "";
+      if (!it.file && m.mode === "fcp") dur = (dur ? dur + " · " : "") + "파이널컷에서 다듬어 내보내면 완성돼요";
       return `<div class="item"><div class="pic ${vert ? "vert" : ""}">${pic ? `<img src="${img(pic)}&v=${Date.now()}">` : ""}<span class="tag">${h(tag)}</span>${it.youtube_url ? `<span class="live">올림</span>` : ""}</div>
         <div class="body"><div class="title">${h(it.title)}</div><span class="muted">${dur}</span><div class="acts">${acts.join("")}</div></div></div>`;
     }).join("");
