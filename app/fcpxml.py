@@ -65,6 +65,17 @@ def _audio_fix(kind, channels: int, isolation: bool) -> str:
     return f'        <audio-channel-source srcCh="{src}" role="dialogue">{inner}</audio-channel-source>'
 
 
+def _transform(box, w: int, h: int) -> str:
+    """얼굴 쪽 확대(zoom_box 네모)를 파이널컷 '변형' 값으로. 위치 단위는 화면 높이의 %, 위쪽이 +."""
+    if not box:
+        return ""
+    cw, ch, bx, by = box
+    z = w / cw
+    dx = -z * (bx + cw / 2 - w / 2) / h * 100
+    dy = z * (by + ch / 2 - h / 2) / h * 100
+    return f'        <adjust-transform position="{dx:.3f} {dy:.3f}" scale="{z:.4f} {z:.4f}"/>'
+
+
 def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event_name: str, out: Path,
           voice_isolation: bool = False):
     """projects: [{"name": str, "ranges": [(시작, 끝)...] (원본 기준 초), "cues": [(시작, 끝, 글)] (원본 기준)}]"""
@@ -108,6 +119,9 @@ def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event
             if fb - fa < 2:
                 continue
             inner = []
+            tf = _transform(pr.get("box"), w, h)   # 변형은 맨 앞 (연결된 로고·자막은 그대로)
+            if tf:
+                inner.append(tf)
             if logo_png:
                 inner.append(f'        <video ref="r4" lane="1" offset="{ck.f(fa)}" name="로고" duration="{ck.f(fb - fa)}"/>')
             if n in card_ids and pos == 0:  # 이름 자막: 첫 조각의 1초~8초

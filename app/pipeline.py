@@ -555,7 +555,7 @@ def _run(opts: dict):
         fv = fcp_ver if mode == "fcp" else ""
         iso = _ver(fv) >= (10, 6, 6)   # '목소리 분리'는 파이널컷 10.6.6부터
         projs = [{"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card"),
-                  "clean": clean_kind(it, opts)} for it in items]
+                  "clean": clean_kind(it, opts), "box": it.get("box")} for it in items]
         title_ev = f"{info['date']} {s['service_name']}"
         f = fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트.fcpxml", voice_isolation=iso)
         if iso:   # 혹시 파이널컷이 못 열면 쓸 예비 파일 (목소리 분리만 빠짐)
