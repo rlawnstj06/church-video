@@ -317,8 +317,8 @@ def open_path(data: dict = Body(...)):
         if p.suffix == ".fcpxml":
             from app import fcpxml
             for f in p.parent.glob("*.fcpxml"):   # 예전 버전으로 만든 파일이면 고쳐서 열기
-                fcpxml.fix_file(f)
-        subprocess.run(["open", "-a", pipeline.find_fcp()[0] or "Final Cut Pro", str(p)])
+                fcpxml.fix_file(f, pipeline.FCP_LIBRARY)
+        pipeline.open_in_fcp(p)
     elif data.get("reveal"):
         subprocess.run(["open", "-R", str(p)])
     else:
@@ -367,9 +367,32 @@ def _keep_awake():
         time.sleep(5)
 
 
+def _auto_update():
+    """새 버전이 올라오면, 작업 중이 아닐 때 스스로 꺼짐 → 맥이 바로 다시 켜면서(run.sh) 새 버전을 받음.
+    맥 자동 실행(LaunchAgent)으로 켜졌을 때만."""
+    import time
+    if not os.environ.get("CHURCH_NO_BROWSER") or not (APP_DIR / ".git").exists():
+        return
+    git = lambda *a: subprocess.run(["git", "-C", str(APP_DIR), *a], capture_output=True, text=True, timeout=60)
+    time.sleep(60)
+    while True:
+        try:
+            if git("fetch", "-q", "origin").returncode == 0:
+                head, new = git("rev-parse", "HEAD").stdout.strip(), git("rev-parse", "origin/main").stdout.strip()
+                if head and new and head != new:
+                    while pipeline.STATE.get("running"):
+                        time.sleep(30)
+                    print("새 버전이 있어 다시 켭니다.", flush=True)
+                    os._exit(0)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(600)
+
+
 def main():
     pipeline.start_watch()
     threading.Thread(target=_keep_awake, daemon=True).start()
+    threading.Thread(target=_auto_update, daemon=True).start()
     if not os.environ.get("CHURCH_NO_BROWSER"):
         threading.Timer(1.2, lambda: webbrowser.open("http://localhost:8765")).start()
     uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")

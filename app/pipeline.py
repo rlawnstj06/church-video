@@ -2,6 +2,7 @@
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -575,17 +576,19 @@ def _run(opts: dict):
                           "clean": clean_kind(it, opts), "box": it.get("box"), "quotes": qs,
                           "intro": intro, "fade": bool(fx)})
         title_ev = f"{info['date']} {s['service_name']}"
-        f = fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트.fcpxml", voice_isolation=iso)
+        lib = FCP_LIBRARY if mode == "fcp" and sys.platform == "darwin" else None
+        f = fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트.fcpxml", voice_isolation=iso,
+                         library=lib)
         # 혹시 파이널컷이 못 열면 쓸 예비 파일: 파이널컷 효과(제목 카드·전환·자막 제목)를 빼고 자막은 캡션으로
-        fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트_예비.fcpxml", rich=False)
+        fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트_예비.fcpxml", rich=False, library=lib)
         if opts.get("audio_clean"):
             log("음질 보정을 켜 두었어요: " + ("목소리 분리, " if iso else "") + "잡음·웅웅거림 제거, 목소리 또렷하게, 소리 크기 맞춤")
         for it in items:
             if it["cues"]:
                 render.write_srt(cuts.remap_cues(it["cues"], it["ranges"]), out / f"{it['key']}.srt")
         if mode == "fcp":
-            subprocess.run(["open", "-a", fcp_app, str(f)])
-            log(f"파이널컷 {fcp_ver}으로 열었어요. 라이브러리를 고르면 순서별 프로젝트가 생깁니다.")
+            app, ver = open_in_fcp(f)
+            log(f"파이널컷 {ver}({app})으로 열었어요. 보관함 '{FCP_LIBRARY.stem}'(동영상 폴더)에 순서별 프로젝트가 생겨요.")
             log("파이널컷이 못 열면 결과 폴더의 '편집프로젝트_예비.fcpxml'을 여세요.")
         else:
             log("다빈치 리졸브: 파일 → 가져오기 → 타임라인 에서 '편집프로젝트.fcpxml'을 고르세요.")
@@ -849,6 +852,44 @@ def find_fcp() -> tuple:
         if best[0] is None or _ver(v) > _ver(best[1]):
             best = (app, v)
     return best
+
+
+FCP_LIBRARY = Path.home() / "Movies" / "교회 영상.fcpbundle"   # 아이클라우드가 아닌 '동영상' 폴더 (파이널컷은 아이클라우드에 보관함을 못 만듦)
+
+
+def _running_fcps() -> list:
+    """지금 켜져 있는 파이널컷들의 .app 경로."""
+    try:
+        r = subprocess.run(["ps", "-axo", "comm="], capture_output=True, text=True, timeout=10)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        if "Final Cut" in line and ".app/Contents/MacOS/" in line:
+            out.append(line.split(".app/Contents/MacOS/")[0] + ".app")
+    return out
+
+
+def open_in_fcp(f: Path) -> tuple:
+    """가장 새 파이널컷으로 파일을 엶. 옛날 파이널컷이 켜져 있으면 먼저 끔(파이널컷은 끌 때 자동 저장됨)."""
+    import time
+    app, ver = find_fcp()
+    if not app:
+        subprocess.run(["open", str(f)])
+        return None, ""
+    best = os.path.realpath(app)
+    old = [a for a in _running_fcps() if os.path.realpath(a) != best]
+    for a in old:
+        subprocess.run(["osascript", "-e", f'tell application "{a}" to quit'], capture_output=True, timeout=60)
+    for _ in range(40):
+        if not [a for a in _running_fcps() if os.path.realpath(a) != best]:
+            break
+        time.sleep(0.5)
+    if [a for a in _running_fcps() if os.path.realpath(a) != best]:
+        subprocess.run(["open", "-n", "-a", app, str(f)])   # 옛날 것이 안 꺼지면 새 것을 따로 띄움
+    else:
+        subprocess.run(["open", "-a", app, str(f)])
+    return app, ver
 
 
 def fcp_version() -> str:

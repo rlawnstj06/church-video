@@ -109,7 +109,7 @@ def _pieces(ranges: list, quotes: list, ck) -> list:
 
 
 def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event_name: str, out: Path,
-          voice_isolation: bool = False, rich: bool = True):
+          voice_isolation: bool = False, rich: bool = True, library: Path | None = None):
     """projects: [{"name", "ranges": [(시작, 끝)] 원본 기준 초, "cues": [(시작, 끝, 글)] 원본 기준,
                    "card": 이름 자막 그림, "clean", "box": 얼굴 확대 네모,
                    "quotes": [(시작, 끝, 구절 그림)] 완성 기준 초, "intro": 제목 카드 그림, "fade": 끝 어둡게}]
@@ -227,7 +227,8 @@ def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event
                       f'audioLayout="stereo" audioRate="{seq_rate}">\n      <spine>')
         body_X += spine
         body_X.append('      </spine>\n      </sequence>\n    </project>')
-    X.append('</resources>\n<library>')
+    # 보관함 위치를 정해 두면 파이널컷이 '보관함 만들기' 창 없이 거기에 바로 넣음(없으면 새로 만듦)
+    X.append('</resources>\n<library' + (f' location={quoteattr(library_url(library))}' if library else '') + '>')
     X.append(f'  <event name={quoteattr(event_name)}>')
     X += body_X
     X.append('  </event>\n</library>\n</fcpxml>\n')
@@ -235,13 +236,23 @@ def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event
     return out
 
 
-def fix_file(path: Path) -> bool:
-    """예전에 만든 프로젝트 파일 고치기: 영상 형식에 파이널컷 표준 이름이 없으면 붙임."""
+def library_url(lib: Path) -> str:
+    return "file://" + quote(Path(lib).as_posix()).rstrip("/") + "/"
+
+
+def fix_file(path: Path, library: Path | None = None) -> bool:
+    """예전에 만든 프로젝트 파일 고치기: 영상 형식에 파이널컷 표준 이름이 없으면 붙이고, 보관함 위치가 없으면 넣음."""
     import re
     s = path.read_text("utf-8")
+    changed = False
+    if library and "\n<library>" in s:
+        s = s.replace("\n<library>", f"\n<library location={quoteattr(library_url(library))}>", 1)
+        changed = True
     m = re.search(r'<format id="r1" frameDuration="(\d+)/(\d+)s" width="(\d+)" height="(\d+)"/>', s)
     if not m:
-        return False
+        if changed:
+            path.write_text(s, "utf-8")
+        return changed
     den, num, w, h = (int(x) for x in m.groups())
     fnum, fden, fname = std_format(num, den, w, h)
     nm = f' name="{fname}"' if fname else ""
