@@ -207,6 +207,17 @@ def quote_png(ref: str, text: str, w: int, h: int, out: Path) -> Path:
 
 LOUD = "loudnorm=I=-16:TP=-1.5:LRA=11"   # 영상마다 소리 크기를 유튜브에 맞게 고르게
 LOUD_SHORTS = "loudnorm=I=-14:TP=-1.5:LRA=9"
+# 음질 깔끔하게: 웅웅거림(저음 잡음)·바닥 잡음을 줄이고 말소리를 또렷하게
+CLEAN = {
+    "voice": "highpass=f=80,afftdn=nr=12:nf=-30:tn=1,"
+             "equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3500:t=q:w=1.2:g=2.5,"
+             "acompressor=threshold=-20dB:ratio=2.5:attack=10:release=200",
+    "music": "highpass=f=40",   # 찬양은 악기 소리가 다치지 않게 아주 낮은 잡음만
+}
+
+
+def _clean(kind) -> str:
+    return CLEAN[kind] + "," if kind in CLEAN else ""
 # 소리는 늘 48kHz 스테레오로 맞춤: 모노 44.1kHz를 그대로 AAC 192k로 만들면 ffmpeg가 멈추는 문제가 있고,
 # 5.1채널 캠코더 소리도 유튜브용 스테레오로 바꿔야 함
 AUDIO_OUT = "aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
@@ -413,7 +424,8 @@ INTRO_SEC, XFADE_SEC, END_FADE_SEC = 3.5, 0.8, 1.2
 def render_part(video: Path, ranges: list, out: Path, work: Path, vinfo: dict,
                 cs_out: list | None, logo_png: Path | None, log,
                 card_png: Path | None = None, loud: bool = False, box: tuple | None = None,
-                quotes: list | None = None, intro_png: Path | None = None, end_fade: bool = False):
+                quotes: list | None = None, intro_png: Path | None = None, end_fade: bool = False,
+                clean: str | None = None):
     """ranges: 남길 구간들(원본 기준, 프레임에 맞춘 것). cs_out: 완성 영상 기준 자막. card_png: 이름 자막 그림.
     box: 확대할 네모(zoom_box). 자막·로고는 확대한 뒤에 얹어서 크기가 그대로.
     quotes: 완성 영상 기준 [(시작, 끝, 장·절, 구절)] — 그동안 넓은 화면으로 바꾸고 구절 박스를 띄움.
@@ -445,7 +457,7 @@ def render_part(video: Path, ranges: list, out: Path, work: Path, vinfo: dict,
             a = "ac"
     if audio:
         fade_a = f",afade=t=out:st={max(0, dur - END_FADE_SEC):.3f}:d={END_FADE_SEC}" if end_fade else ""
-        chain.append(f"[{a}]{LOUD + ',' if loud else ''}{AUDIO_OUT}{fade_a}[af]")
+        chain.append(f"[{a}]{_clean(clean)}{LOUD + ',' if loud else ''}{AUDIO_OUT}{fade_a}[af]")
         a = "af"
     if box:
         cw, ch, bx, by = box
@@ -557,7 +569,7 @@ def shorts_overlay(hook: str, logo: Path, church: str, out: Path, top: str = "")
 
 def render_short(video: Path, t0: float, t1: float, out: Path, work: Path,
                  cs_out: list | None, overlay_png: Path, log, loud: bool = False, audio: bool = True,
-                 face: tuple | None = None):
+                 face: tuple | None = None, clean: str | None = None):
     """face: 얼굴 위치(가로·세로 0~1). 있으면 얼굴 쪽으로 확대해서 잘라 씀."""
     if out.exists():
         return
@@ -582,6 +594,6 @@ def render_short(video: Path, t0: float, t1: float, out: Path, work: Path,
         v = "v"
     amap = "0:a?"
     if audio:
-        chain.append(f"[0:a]{LOUD_SHORTS + ',' if loud else ''}{AUDIO_OUT}[af]")
+        chain.append(f"[0:a]{_clean(clean)}{LOUD_SHORTS + ',' if loud else ''}{AUDIO_OUT}[af]")
         amap = "[af]"
     _encode(head, ";".join(chain), f"[{v}]", amap, out, 1920, work, log, t1 - t0)

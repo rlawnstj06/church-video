@@ -219,6 +219,7 @@
           <label class="check" style="padding-left:26px"><input type="checkbox" id="subtitles_praise"><span>찬양 가사 자막<span class="muted">가사 인식이 틀릴 수 있어요</span></span></label>
           <label class="check"><input type="checkbox" id="name_cards" checked><span>이름 자막<span class="muted">영상 처음 왼쪽 아래에 ‘대표기도 김철수 장로’, 설교 제목·본문</span></span></label>
           <label class="check"><input type="checkbox" id="style_fx" checked><span>영상 꾸미기<span class="muted">앞에 제목 화면, 성경 구절 자막, 끝 부드럽게 어두워지기</span></span></label>
+          <label class="check"><input type="checkbox" id="audio_clean" checked><span>음질 깔끔하게 (잡음 제거·목소리 또렷하게)</span></label>
           <label class="check"><input type="checkbox" id="loudnorm" checked><span>소리 크기 고르게</span></label>
           <label class="check"><input type="checkbox" id="logo" checked><span>교회 로고</span></label>
           <label class="check"><input type="checkbox" id="thumbnails" checked><span>썸네일<span class="muted">후보 사진을 보여 드리고 골라서 만들어요</span></span></label>
@@ -511,7 +512,7 @@ $("pick").onclick = async () => {
   if (r.path) { VIDEO = r.path; $("video-name").textContent = r.name; $("video-sub").textContent = "다른 영상을 고르려면 다시 누르세요"; $("drop").classList.add("has"); $("pick").textContent = "다시 고르기"; $("pick").classList.remove("primary"); }
 };
 $("open-watch").onclick = (e) => { e.preventDefault(); api("/api/open-watch", {}); };
-const CHECKS = ["subtitles", "fix_typos", "subtitles_praise", "name_cards", "cut_silence", "cut_ai", "cut_sermon", "style_fx", "loudnorm", "logo", "thumbnails", "shorts", "full_service", "youtube"];
+const CHECKS = ["subtitles", "fix_typos", "subtitles_praise", "name_cards", "cut_silence", "cut_ai", "cut_sermon", "style_fx", "audio_clean", "loudnorm", "logo", "thumbnails", "shorts", "full_service", "youtube"];
 const OUTPUT_DESC = {mp4: "편집한 영상까지 바로 만들고 유튜브에 올려요.", fcp: "컷·자막·로고가 다 들어간 파이널컷 프로젝트를 열어 드려요. 확인하고 내보내기만 하세요.", resolve: "리졸브에서 가져올 타임라인 파일과 자막 파일을 만들어요."};
 function outputChanged() {
   const v = document.querySelector("input[name=output]:checked").value;
@@ -535,6 +536,7 @@ function renderSummary() {
   if (o.shorts) L.push(`설교 쇼츠 ${o.shorts_count}개`);
   if (o.full_service) L.push("전체 예배 영상");
   if (o.logo) L.push("교회 로고");
+  if (o.audio_clean) L.push(o.output === "fcp" ? "음질 깔끔하게 (파이널컷 오디오 향상 자동 설정)" : "음질 깔끔하게 (잡음 제거·목소리 또렷하게)");
   if (o.loudnorm) L.push("소리 크기 맞추기");
   L.push("설교 요약과 단체방 공유 문구");
   if (o.output !== "mp4") L.push(o.output === "fcp" ? "파이널컷에서 마무리" : "다빈치 리졸브에서 마무리");

@@ -54,7 +54,7 @@ DEFAULT_SETTINGS = {
 DEFAULT_OPTS = {
     "parts": ["찬양", "기도", "말씀암송", "설교"], "output": "fcp",
     "subtitles": True, "subtitles_praise": False, "fix_typos": True, "name_cards": True,
-    "cut_silence": False, "cut_ai": True, "cut_sermon": False, "style_fx": True, "loudnorm": True, "logo": True, "thumbnails": True,
+    "cut_silence": False, "cut_ai": True, "cut_sermon": False, "style_fx": True, "loudnorm": True, "audio_clean": True, "logo": True, "thumbnails": True,
     "shorts": True, "shorts_count": 2, "full_service": False, "youtube": True, "privacy": "private",
 }
 WATCH_DIR = Path.home() / "Desktop" / "예배영상 넣는곳"
@@ -551,9 +551,16 @@ def _run(opts: dict):
         mode = "mp4"
     if mode in ("fcp", "resolve"):
         step("편집 프로젝트 파일 만드는 중", 0.55)
-        f = fcpxml.build([{"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card")}
-                          for it in items],
-                         video, vinfo, logo_png, f"{info['date']} {s['service_name']}", out / "편집프로젝트.fcpxml")
+        fv = fcp_version() if mode == "fcp" else ""
+        iso = _ver(fv) >= (10, 6, 6)   # '목소리 분리'는 파이널컷 10.6.6부터
+        projs = [{"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card"),
+                  "clean": clean_kind(it, opts)} for it in items]
+        title_ev = f"{info['date']} {s['service_name']}"
+        f = fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트.fcpxml", voice_isolation=iso)
+        if iso:   # 혹시 파이널컷이 못 열면 쓸 예비 파일 (목소리 분리만 빠짐)
+            fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트_예비.fcpxml")
+        if opts.get("audio_clean"):
+            log("음질 보정을 켜 두었어요: " + ("목소리 분리, " if iso else "") + "잡음·웅웅거림 제거, 목소리 또렷하게, 소리 크기 맞춤")
         for it in items:
             if it["cues"]:
                 render.write_srt(cuts.remap_cues(it["cues"], it["ranges"]), out / f"{it['key']}.srt")
@@ -580,7 +587,7 @@ def _run(opts: dict):
                 log(f"  · 설교: 성경 구절 {len(qs)}곳을 화면에 띄워요")
             render.render_part(video, it["ranges"], mp4, work, vinfo, cs_out, lg, log,
                                it.get("card"), opts.get("loudnorm"), it.get("box"),
-                               qs, intro, bool(fx))
+                               qs, intro, bool(fx), clean_kind(it, opts))
             it["file"] = str(mp4)
 
     # 4-1. 전체 예배 영상 (로고 + 소리 맞춤, 설명란에 순서별 챕터)
@@ -627,7 +634,8 @@ def _run(opts: dict):
                 if opts.get("subtitles") else None
             fc = next((it.get("face") for it in items if it["type"] == "설교"), None)                 or render.face_center(video, sh["start"], sh["end"], work, mp4.stem, 6)
             render.render_short(video, sh["start"], sh["end"], mp4, work, cs, ov, log,
-                                opts.get("loudnorm"), vinfo.get("has_audio", True), fc)
+                                opts.get("loudnorm"), vinfo.get("has_audio", True), fc,
+                                "voice" if opts.get("audio_clean") else None)
             prev = out / f"미리보기_쇼츠_{n}.jpg"   # 결과 화면용 (쇼츠는 유튜브가 썸네일 등록을 막아서 올리지 않음)
             subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "1.5", "-i", str(mp4), "-frames:v", "1",
                             "-vf", "scale=-2:480", str(prev)])
@@ -778,3 +786,29 @@ def start_watch():
     except OSError:
         pass
     threading.Thread(target=_watch_loop, daemon=True).start()
+
+
+def clean_kind(it: dict, opts: dict):
+    """음질 보정 종류: 찬양은 악기 소리를 살리고, 나머지는 말소리를 또렷하게."""
+    if not opts.get("audio_clean"):
+        return None
+    return "music" if it.get("type") == "찬양" else "voice"
+
+
+def _ver(v: str) -> tuple:
+    try:
+        return tuple(int(x) for x in v.split(".")[:3])
+    except ValueError:
+        return ()
+
+
+def fcp_version() -> str:
+    """맥에 깔린 파이널컷 버전 (예: '11.0'). 없으면 빈 글자."""
+    plist = Path("/Applications/Final Cut Pro.app/Contents/Info.plist")
+    if not plist.exists():
+        return ""
+    try:
+        import plistlib
+        return str(plistlib.loads(plist.read_bytes()).get("CFBundleShortVersionString", ""))
+    except Exception:
+        return ""
