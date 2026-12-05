@@ -554,12 +554,30 @@ def _run(opts: dict):
         step("편집 프로젝트 파일 만드는 중", 0.55)
         fv = fcp_ver if mode == "fcp" else ""
         iso = _ver(fv) >= (10, 6, 6)   # '목소리 분리'는 파이널컷 10.6.6부터
-        projs = [{"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card"),
-                  "clean": clean_kind(it, opts), "box": it.get("box")} for it in items]
+        fx = opts.get("style_fx")
+        gdir = out / "파이널컷_그림"
+        gdir.mkdir(exist_ok=True)
+        projs = []
+        for it in items:
+            # 완성 영상과 똑같이: 제목 카드, 성경 구절(그동안 넓은 화면), 끝 어둡게
+            intro = make_thumb(it, video, work, out, plan, info, s, logo_src) if fx else None
+            qs = []
+            if fx and it["type"] == "설교" and plan.get("quotes"):
+                qq = plan["quotes"]
+                for k, (a, b, t) in enumerate(cuts.remap_cues(
+                        [(q["start"], q["end"], str(n)) for n, q in enumerate(qq)], it["ranges"])):
+                    png = render.quote_png(qq[int(t)]["ref"], qq[int(t)]["text"], vinfo["width"], vinfo["height"],
+                                           gdir / f"{it['key']}_구절{k + 1}.png")
+                    qs.append((a, b, png))
+                if qs:
+                    log(f"  · 설교: 성경 구절 {len(qs)}곳을 화면에 띄워요")
+            projs.append({"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card"),
+                          "clean": clean_kind(it, opts), "box": it.get("box"), "quotes": qs,
+                          "intro": intro, "fade": bool(fx)})
         title_ev = f"{info['date']} {s['service_name']}"
         f = fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트.fcpxml", voice_isolation=iso)
-        if iso:   # 혹시 파이널컷이 못 열면 쓸 예비 파일 (목소리 분리만 빠짐)
-            fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트_예비.fcpxml")
+        # 혹시 파이널컷이 못 열면 쓸 예비 파일: 파이널컷 효과(제목 카드·전환·자막 제목)를 빼고 자막은 캡션으로
+        fcpxml.build(projs, video, vinfo, logo_png, title_ev, out / "편집프로젝트_예비.fcpxml", rich=False)
         if opts.get("audio_clean"):
             log("음질 보정을 켜 두었어요: " + ("목소리 분리, " if iso else "") + "잡음·웅웅거림 제거, 목소리 또렷하게, 소리 크기 맞춤")
         for it in items:
@@ -567,8 +585,8 @@ def _run(opts: dict):
                 render.write_srt(cuts.remap_cues(it["cues"], it["ranges"]), out / f"{it['key']}.srt")
         if mode == "fcp":
             subprocess.run(["open", "-a", fcp_app, str(f)])
-            log(f"파이널컷 {fcp_ver}으로 열었어요.")
-            log("파이널컷을 열었어요. 라이브러리를 고르면 순서별 프로젝트가 생깁니다.")
+            log(f"파이널컷 {fcp_ver}으로 열었어요. 라이브러리를 고르면 순서별 프로젝트가 생깁니다.")
+            log("파이널컷이 못 열면 결과 폴더의 '편집프로젝트_예비.fcpxml'을 여세요.")
         else:
             log("다빈치 리졸브: 파일 → 가져오기 → 타임라인 에서 '편집프로젝트.fcpxml'을 고르세요.")
     else:

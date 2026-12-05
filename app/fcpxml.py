@@ -76,14 +76,50 @@ def _transform(box, w: int, h: int) -> str:
     return f'        <adjust-transform position="{dx:.3f} {dy:.3f}" scale="{z:.4f} {z:.4f}"/>'
 
 
+# 파이널컷 기본 효과 (파이널컷에 들어 있는 것)
+BASIC_TITLE = ".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"
+CROSS_DISSOLVE = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"
+TITLE_POS_KEY = "9999/999166631/999166633/1/100/101"
+INTRO_SEC, XFADE_SEC, END_FADE_SEC = 3.5, 0.8, 1.2   # render.py와 같은 값
+
+
+def _title_style(sid: str) -> str:
+    """완성 영상 자막과 같은 모양: 프리텐다드, 흰 글씨, 얇은 검은 테두리, 은은한 그림자, 아래 가운데."""
+    return (f'<text-style-def id="{sid}"><text-style font="Pretendard" fontSize="46" fontFace="SemiBold" '
+            f'fontColor="1 1 1 1" strokeColor="0 0 0 0.75" strokeWidth="2" shadowColor="0 0 0 0.6" '
+            f'shadowOffset="3 315" shadowBlurRadius="8" alignment="center"/></text-style-def>')
+
+
+def _pieces(ranges: list, quotes: list, ck) -> list:
+    """남길 구간을 성경 구절 시간 경계에서 더 나눔. [(원본 시작 프레임, 원본 끝 프레임, 완성 기준 시작 프레임, 넓은 화면?)]"""
+    qf = [(ck.frames(qa), ck.frames(qb)) for qa, qb, _ in quotes]
+    out, pos = [], 0
+    for a, b in ranges:
+        fa, fb = ck.frames(a), ck.frames(b)
+        if fb - fa < 2:
+            continue
+        cuts_ = sorted({x - pos + fa for q in qf for x in q if fa < x - pos + fa < fb})
+        edges = [fa] + cuts_ + [fb]
+        for s, e in zip(edges, edges[1:]):
+            o = pos + s - fa
+            wide = any(qa <= o < qb for qa, qb in qf)
+            out.append((s, e, o, wide))
+        pos += fb - fa
+    return out
+
+
 def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event_name: str, out: Path,
-          voice_isolation: bool = False):
-    """projects: [{"name": str, "ranges": [(시작, 끝)...] (원본 기준 초), "cues": [(시작, 끝, 글)] (원본 기준)}]"""
+          voice_isolation: bool = False, rich: bool = True):
+    """projects: [{"name", "ranges": [(시작, 끝)] 원본 기준 초, "cues": [(시작, 끝, 글)] 원본 기준,
+                   "card": 이름 자막 그림, "clean", "box": 얼굴 확대 네모,
+                   "quotes": [(시작, 끝, 구절 그림)] 완성 기준 초, "intro": 제목 카드 그림, "fade": 끝 어둡게}]
+    rich=False: 예비 파일 — 파이널컷 기본 효과(제목·전환)를 쓰지 않고 자막은 캡션으로."""
     w, h = vinfo["width"], vinfo["height"]
     fnum, fden, fname = std_format(vinfo["fps_num"], vinfo["fps_den"], w, h)
     ck = Clock(fnum, fden)
     ar = vinfo.get("audio_rate", 48000)
     seq_rate = {44100: "44.1k", 48000: "48k", 96000: "96k"}.get(ar, "48k")
+    has_audio = vinfo.get("has_audio", True)
     X = []
     ver = "1.11" if voice_isolation else "1.10"
     X.append(f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="{ver}">\n<resources>')
@@ -94,67 +130,106 @@ def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event
              f'hasVideo="1" videoSources="1" format="r1" hasAudio="1" audioSources="1" '
              f'audioChannels="{vinfo.get("audio_channels", 2)}" audioRate="{ar}">\n'
              f'    <media-rep kind="original-media" src={quoteattr(_url(video))}/>\n  </asset>')
-    if logo_png:
-        X.append(f'  <format id="r3" name="FFVideoFormatRateUndefined" width="{w}" height="{h}"/>')
-        X.append(f'  <asset id="r4" name="로고" start="0s" duration="0s" hasVideo="1" videoSources="1" format="r3">\n'
-                 f'    <media-rep kind="original-media" src={quoteattr(_url(logo_png))}/>\n  </asset>')
-    card_ids = {}
-    for n, pr in enumerate(projects):
-        if pr.get("card"):
-            if "r3" not in "".join(X):
-                X.append(f'  <format id="r3" name="FFVideoFormatRateUndefined" width="{w}" height="{h}"/>')
-            rid = f"rc{n}"
-            card_ids[n] = rid
-            X.append(f'  <asset id="{rid}" name="이름자막" start="0s" duration="0s" hasVideo="1" videoSources="1" format="r3">\n'
-                     f'    <media-rep kind="original-media" src={quoteattr(_url(Path(pr["card"])))}/>\n  </asset>')
-    X.append('</resources>\n<library>')
-    X.append(f'  <event name={quoteattr(event_name)}>')
+    X.append(f'  <format id="r3" name="FFVideoFormatRateUndefined" width="{w}" height="{h}"/>')
+    if rich:
+        X.append(f'  <effect id="rt" name="Basic Title" uid="{BASIC_TITLE}"/>')
+        X.append(f'  <effect id="rx" name="Cross Dissolve" uid="{CROSS_DISSOLVE}"/>')
+    stills = {}   # 그림 파일 → 자원 아이디
 
+    def still(png, name):
+        key = str(png)
+        if key not in stills:
+            rid = f"ri{len(stills)}"
+            stills[key] = rid
+            X.append(f'  <asset id="{rid}" name={quoteattr(name)} start="0s" duration="0s" hasVideo="1" '
+                     f'videoSources="1" format="r3">\n'
+                     f'    <media-rep kind="original-media" src={quoteattr(_url(Path(png)))}/>\n  </asset>')
+        return stills[key]
+
+    logo_id = still(logo_png, "로고") if logo_png else None
+    body_X = []
     ts = 0  # text-style 아이디 번호 (문서 전체에서 겹치면 안 됨)
     for n, pr in enumerate(projects):
-        clips, pos = [], 0
+        quotes = [q for q in (pr.get("quotes") or []) if rich] if rich else []
+        intro = pr.get("intro") if rich and pr.get("intro") and Path(pr["intro"]).exists() else None
+        fade = bool(rich and pr.get("fade"))
+        card_id = still(pr["card"], "이름자막") if pr.get("card") else None
+        q_ids = [(ck.frames(qa), ck.frames(qb), still(png, f"성경구절{k + 1}")) for k, (qa, qb, png) in enumerate(quotes)]
+        intro_id = still(intro, "제목카드") if intro else None
         cues = sorted(pr.get("cues") or [])
-        for a, b in pr["ranges"]:
-            fa, fb = ck.frames(a), ck.frames(b)
-            if fb - fa < 2:
-                continue
+        fx = ck.frames(XFADE_SEC)
+        base = ck.frames(INTRO_SEC) if intro_id else 0   # 제목 카드 뒤에 본 영상
+        spine = []
+        if intro_id:
+            spine.append(f'      <video ref="{intro_id}" offset="0s" name="제목 카드" duration="{ck.f(base)}"/>')
+            spine.append(f'      <transition name="Cross Dissolve" offset="{ck.f(base - fx // 2)}" duration="{ck.f(fx)}">'
+                         f'<filter-video ref="rx" name="Cross Dissolve"/></transition>')
+        pcs = _pieces(pr["ranges"], [(qa / ck.num * ck.den, qb / ck.num * ck.den, None) for qa, qb, _ in q_ids], ck) \
+            if q_ids else _pieces(pr["ranges"], [], ck)
+        total = sum(e - s for s, e, _, _ in pcs)
+        for i, (fa, fb, o, wide) in enumerate(pcs):
             inner = []
-            tf = _transform(pr.get("box"), w, h)   # 변형은 맨 앞 (연결된 로고·자막은 그대로)
-            if tf:
-                inner.append(tf)
-            if logo_png:
-                inner.append(f'        <video ref="r4" lane="1" offset="{ck.f(fa)}" name="로고" duration="{ck.f(fb - fa)}"/>')
-            if n in card_ids and pos == 0:  # 이름 자막: 첫 조각의 1초~8초
+            if not wide:   # 성경 구절이 나오는 동안은 넓은 화면 (카메라를 바꾼 것처럼)
+                tf = _transform(pr.get("box"), w, h)
+                if tf:
+                    inner.append(tf)
+            if logo_id:
+                inner.append(f'        <video ref="{logo_id}" lane="1" offset="{ck.f(fa)}" name="로고" duration="{ck.f(fb - fa)}"/>')
+            if card_id and i == 0:  # 이름 자막: 본 영상 1초~8초
                 cs_, ce_ = fa + ck.frames(1.0), min(fb, fa + ck.frames(8.0))
                 if ce_ - cs_ > ck.frames(1.0):
-                    inner.append(f'        <video ref="{card_ids[n]}" lane="3" offset="{ck.f(cs_)}" name="이름자막" '
+                    inner.append(f'        <video ref="{card_id}" lane="3" offset="{ck.f(cs_)}" name="이름자막" '
                                  f'duration="{ck.f(ce_ - cs_)}"/>')
+            for qa, qb, qid in q_ids:   # 성경 구절 그림: 시작하는 조각에 붙임
+                if o <= qa < o + (fb - fa):
+                    inner.append(f'        <video ref="{qid}" lane="4" offset="{ck.f(fa + qa - o)}" name="성경 구절" '
+                                 f'duration="{ck.f(qb - qa)}"/>')
             last_end = fa
             for s, e, text in cues:
                 fs, fe = max(ck.frames(s), fa, last_end), min(ck.frames(e), fb)
                 if fe - fs < 3:
                     continue
+                os_, oe_ = o + fs - fa, o + fe - fa
+                if any(os_ < qb and qa < oe_ for qa, qb, _ in q_ids):   # 구절 박스가 뜨는 동안은 자막 숨김
+                    continue
                 ts += 1
-                inner.append(
-                    f'        <caption lane="2" offset="{ck.f(fs)}" name={quoteattr(text[:30])} duration="{ck.f(fe - fs)}" '
-                    f'role="iTT?captionFormat=ITT.ko">\n'
-                    f'          <text placement="bottom"><text-style ref="ts{ts}">{escape(text)}</text-style></text>\n'
-                    f'          <text-style-def id="ts{ts}"><text-style font=".AppleSystemUIFont" fontSize="13" '
-                    f'fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1"/></text-style-def>\n'
-                    f'        </caption>')
+                if rich:
+                    inner.append(
+                        f'        <title ref="rt" lane="2" offset="{ck.f(fs)}" name={quoteattr(text[:30])} duration="{ck.f(fe - fs)}">\n'
+                        f'          <param name="Position" key="{TITLE_POS_KEY}" value="0 -400"/>\n'
+                        f'          <text><text-style ref="ts{ts}">{escape(text)}</text-style></text>\n'
+                        f'          {_title_style(f"ts{ts}")}\n'
+                        f'        </title>')
+                else:
+                    inner.append(
+                        f'        <caption lane="2" offset="{ck.f(fs)}" name={quoteattr(text[:30])} duration="{ck.f(fe - fs)}" '
+                        f'role="iTT?captionFormat=ITT.ko">\n'
+                        f'          <text placement="bottom"><text-style ref="ts{ts}">{escape(text)}</text-style></text>\n'
+                        f'          <text-style-def id="ts{ts}"><text-style font=".AppleSystemUIFont" fontSize="13" '
+                        f'fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1"/></text-style-def>\n'
+                        f'        </caption>')
                 last_end = fe
             fix = _audio_fix(pr.get("clean"), vinfo.get("audio_channels", 2), voice_isolation)
-            if fix and vinfo.get("has_audio", True):   # 순서 규칙: 위 레이어·자막 다음, 필터 앞
+            if fix and has_audio:   # 순서 규칙: 위 레이어·자막 다음, 필터 앞
                 inner.append(fix)
             body = ("\n" + "\n".join(inner) + "\n      ") if inner else ""
-            clips.append(f'      <asset-clip ref="r2" offset="{ck.f(pos)}" name={quoteattr(pr["name"])} '
+            spine.append(f'      <asset-clip ref="r2" offset="{ck.f(base + o)}" name={quoteattr(pr["name"])} '
                          f'start="{ck.f(fa)}" duration="{ck.f(fb - fa)}" format="r1" tcFormat="NDF">{body}</asset-clip>')
-            pos += fb - fa
-        X.append(f'    <project name={quoteattr(pr["name"])}>\n'
-                 f'      <sequence format="r1" duration="{ck.f(pos)}" tcStart="0s" tcFormat="NDF" '
-                 f'audioLayout="stereo" audioRate="{seq_rate}">\n      <spine>')
-        X += clips
-        X.append('      </spine>\n      </sequence>\n    </project>')
+        end = base + total
+        if fade:   # 끝을 부드럽게 검은 화면으로 (소리도 함께)
+            ff = ck.frames(END_FADE_SEC)
+            spine.append(f'      <transition name="Cross Dissolve" offset="{ck.f(end - ff // 2)}" duration="{ck.f(ff)}">'
+                         f'<filter-video ref="rx" name="Cross Dissolve"/></transition>')
+            spine.append(f'      <gap name="Gap" offset="{ck.f(end)}" start="3600s" duration="{ck.f(ff - ff // 2)}"/>')
+            end += ff - ff // 2
+        body_X.append(f'    <project name={quoteattr(pr["name"])}>\n'
+                      f'      <sequence format="r1" duration="{ck.f(end)}" tcStart="0s" tcFormat="NDF" '
+                      f'audioLayout="stereo" audioRate="{seq_rate}">\n      <spine>')
+        body_X += spine
+        body_X.append('      </spine>\n      </sequence>\n    </project>')
+    X.append('</resources>\n<library>')
+    X.append(f'  <event name={quoteattr(event_name)}>')
+    X += body_X
     X.append('  </event>\n</library>\n</fcpxml>\n')
     out.write_text("\n".join(X), "utf-8")
     return out

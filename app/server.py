@@ -257,6 +257,14 @@ def open_path(data: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/pick-export")
+def pick_export(data: dict = Body(...)):
+    """파이널컷에서 내보낸 영상 고르기 (모두 올리기에서 순서마다 하나씩)."""
+    key = str(data.get("key", ""))[:80].replace('"', "'")
+    p = _osascript(f'POSIX path of (choose file with prompt "파이널컷에서 내보낸 [{key}] 영상을 고르세요" of type {{"public.movie"}})')
+    return {"path": p or ""}
+
+
 @app.post("/api/upload")
 def upload(data: dict = Body(...)):
     """data: {dir, keys: [...], pick: bool} — pick이면 파이널컷에서 내보낸 파일을 고르게 함."""
@@ -268,6 +276,9 @@ def upload(data: dict = Body(...)):
         if not p:
             return {"ok": False}
         files[key] = p
+    for key, p in (data.get("files") or {}).items():   # 사이트에서 하나씩 고른 내보낸 파일
+        if key in data["keys"] and Path(p).is_file():
+            files[key] = p
     if not pipeline.upload_async(out, data["keys"], files):
         raise HTTPException(409, "이미 작업 중이에요.")
     return {"ok": True}

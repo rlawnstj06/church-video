@@ -46,6 +46,7 @@ if [ -d "$OLD" ]; then
   done
 fi
 [ -f assets/logo.png ] || cp assets/default_logo.png assets/logo.png
+mkdir -p "$HOME/Library/Fonts" && cp -n assets/fonts/*.otf "$HOME/Library/Fonts/" 2>/dev/null || true   # 파이널컷 자막 글꼴
 
 # 4) Claude (아빠 Claude 계정으로 로그인해서 씀)
 say "4/6 Claude를 설치해요."

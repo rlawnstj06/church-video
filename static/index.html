@@ -639,7 +639,15 @@ async function upload(ri, ii, pick) {
   watch();
 }
 async function uploadAll(ri) {
-  try { await api("/api/upload", {dir: R(ri).dir, keys: R(ri).items.map(i => i.key), pick: false}); } catch (e) { return alert(e.message); }
+  const m = R(ri), files = {};
+  // 파이널컷·리졸브로 마무리했으면 아직 파일이 없는 순서마다 내보낸 영상을 골라 받음
+  for (const it of m.items) {
+    if (it.youtube_url || it.file) continue;
+    const r = await api("/api/pick-export", {key: it.key}).catch(() => ({path: ""}));
+    if (!r.path) { if (!confirm(`[${it.key}] 파일을 고르지 않았어요. 이건 빼고 계속할까요?`)) return; continue; }
+    files[it.key] = r.path;
+  }
+  try { await api("/api/upload", {dir: m.dir, keys: m.items.map(i => i.key), pick: false, files}); } catch (e) { return alert(e.message); }
   watch();
 }
 
