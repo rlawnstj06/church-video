@@ -30,6 +30,22 @@ class Clock:
         return f"{self.den}/{self.num}s"
 
 
+# 파이널컷이 받는 표준 프레임 수: (초당 프레임, 이름 꼬리, 분자, 분모) — 파이널컷 표기 그대로
+STD_RATES = [(23.976, "2398", 24000, 1001), (24, "24", 2400, 100), (25, "25", 2500, 100),
+             (29.97, "2997", 30000, 1001), (30, "30", 3000, 100), (50, "50", 5000, 100),
+             (59.94, "5994", 60000, 1001), (60, "60", 6000, 100)]
+
+
+def std_format(fps_num: int, fps_den: int, w: int, h: int) -> tuple:
+    """영상의 프레임 수를 가장 가까운 표준 값으로 맞춤. (분자, 분모, 형식 이름 또는 None)"""
+    fps = fps_num / fps_den if fps_den else 30
+    rate, tail, num, den = min(STD_RATES, key=lambda r: abs(r[0] - fps))
+    name = None
+    if w > h and h in (720, 1080, 2160) and (w, h) in ((1280, 720), (1920, 1080), (3840, 2160)):
+        name = f"FFVideoFormat{h}p{tail}"
+    return num, den, name
+
+
 def _url(p: Path) -> str:
     return "file://" + quote(str(p.resolve()))
 
@@ -52,14 +68,17 @@ def _audio_fix(kind, channels: int, isolation: bool) -> str:
 def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event_name: str, out: Path,
           voice_isolation: bool = False):
     """projects: [{"name": str, "ranges": [(시작, 끝)...] (원본 기준 초), "cues": [(시작, 끝, 글)] (원본 기준)}]"""
-    ck = Clock(vinfo["fps_num"], vinfo["fps_den"])
     w, h = vinfo["width"], vinfo["height"]
+    fnum, fden, fname = std_format(vinfo["fps_num"], vinfo["fps_den"], w, h)
+    ck = Clock(fnum, fden)
     ar = vinfo.get("audio_rate", 48000)
     seq_rate = {44100: "44.1k", 48000: "48k", 96000: "96k"}.get(ar, "48k")
     X = []
     ver = "1.11" if voice_isolation else "1.10"
     X.append(f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="{ver}">\n<resources>')
-    X.append(f'  <format id="r1" frameDuration="{ck.frame_duration}" width="{w}" height="{h}"/>')
+    nm = f' name="{fname}"' if fname else ""
+    X.append(f'  <format id="r1"{nm} frameDuration="{ck.frame_duration}" width="{w}" height="{h}" '
+             f'colorSpace="1-1-1 (Rec. 709)"/>')
     X.append(f'  <asset id="r2" name={quoteattr(video.stem)} start="0s" duration="{ck.t(vinfo["duration"])}" '
              f'hasVideo="1" videoSources="1" format="r1" hasAudio="1" audioSources="1" '
              f'audioChannels="{vinfo.get("audio_channels", 2)}" audioRate="{ar}">\n'
@@ -125,3 +144,18 @@ def build(projects: list, video: Path, vinfo: dict, logo_png: Path | None, event
     X.append('  </event>\n</library>\n</fcpxml>\n')
     out.write_text("\n".join(X), "utf-8")
     return out
+
+
+def fix_file(path: Path) -> bool:
+    """예전에 만든 프로젝트 파일 고치기: 영상 형식에 파이널컷 표준 이름이 없으면 붙임."""
+    import re
+    s = path.read_text("utf-8")
+    m = re.search(r'<format id="r1" frameDuration="(\d+)/(\d+)s" width="(\d+)" height="(\d+)"/>', s)
+    if not m:
+        return False
+    den, num, w, h = (int(x) for x in m.groups())
+    fnum, fden, fname = std_format(num, den, w, h)
+    nm = f' name="{fname}"' if fname else ""
+    new = f'<format id="r1"{nm} frameDuration="{fden}/{fnum}s" width="{w}" height="{h}" colorSpace="1-1-1 (Rec. 709)"/>'
+    path.write_text(s.replace(m.group(0), new, 1), "utf-8")
+    return True

@@ -19,7 +19,6 @@ BASE = pipeline.BASE
 APP_DIR = Path(__file__).resolve().parent.parent   # 프로그램 폴더 (화면 파일·글꼴)
 RESULTS = BASE / "결과"
 app = FastAPI()
-FCP_APP = Path("/Applications/Final Cut Pro.app")
 
 
 @app.middleware("http")
@@ -71,7 +70,7 @@ def info():
             "claude_ok": bool(s.get("claude_ok")),
             "church_done": bool(s["church_name"].strip() and s["pastor_name"].strip()) and s["church_name"] != "OO교회" and s["pastor_name"] != "홍길동 목사",
             "has_results": has_results,
-            "fcp_installed": FCP_APP.exists(),
+            "fcp_installed": bool(pipeline.find_fcp()[0]),
             "opts": pipeline.auto_opts(), "watch_dir": str(pipeline.WATCH_DIR)}
 
 
@@ -246,7 +245,11 @@ def file(path: str):
 def open_path(data: dict = Body(...)):
     p = _in_results(Path(data["path"]))
     if data.get("app") == "fcp":
-        subprocess.run(["open", "-a", "Final Cut Pro", str(p)])
+        if p.suffix == ".fcpxml":
+            from app import fcpxml
+            for f in p.parent.glob("*.fcpxml"):   # 예전 버전으로 만든 파일이면 고쳐서 열기
+                fcpxml.fix_file(f)
+        subprocess.run(["open", "-a", pipeline.find_fcp()[0] or "Final Cut Pro", str(p)])
     elif data.get("reveal"):
         subprocess.run(["open", "-R", str(p)])
     else:

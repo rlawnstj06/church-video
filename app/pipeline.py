@@ -546,12 +546,13 @@ def _run(opts: dict):
 
     # 4. 영상 또는 프로젝트 파일
     mode = opts.get("output", "fcp")
-    if mode == "fcp" and sys.platform == "darwin" and not Path("/Applications/Final Cut Pro.app").exists():
+    fcp_app, fcp_ver = find_fcp()
+    if mode == "fcp" and sys.platform == "darwin" and not fcp_app:
         log("이 맥에 파이널컷이 없어서 자동 완성으로 만들어요.")
         mode = "mp4"
     if mode in ("fcp", "resolve"):
         step("편집 프로젝트 파일 만드는 중", 0.55)
-        fv = fcp_version() if mode == "fcp" else ""
+        fv = fcp_ver if mode == "fcp" else ""
         iso = _ver(fv) >= (10, 6, 6)   # '목소리 분리'는 파이널컷 10.6.6부터
         projs = [{"name": it["key"], "ranges": it["ranges"], "cues": it["cues"], "card": it.get("card"),
                   "clean": clean_kind(it, opts)} for it in items]
@@ -565,7 +566,8 @@ def _run(opts: dict):
             if it["cues"]:
                 render.write_srt(cuts.remap_cues(it["cues"], it["ranges"]), out / f"{it['key']}.srt")
         if mode == "fcp":
-            subprocess.run(["open", "-a", "Final Cut Pro", str(f)])
+            subprocess.run(["open", "-a", fcp_app, str(f)])
+            log(f"파이널컷 {fcp_ver}으로 열었어요.")
             log("파이널컷을 열었어요. 라이브러리를 고르면 순서별 프로젝트가 생깁니다.")
         else:
             log("다빈치 리졸브: 파일 → 가져오기 → 타임라인 에서 '편집프로젝트.fcpxml'을 고르세요.")
@@ -802,13 +804,34 @@ def _ver(v: str) -> tuple:
         return ()
 
 
-def fcp_version() -> str:
-    """맥에 깔린 파이널컷 버전 (예: '11.0'). 없으면 빈 글자."""
-    plist = Path("/Applications/Final Cut Pro.app/Contents/Info.plist")
-    if not plist.exists():
-        return ""
+def find_fcp() -> tuple:
+    """맥에 깔린 파이널컷 중 가장 새 버전 (경로, 버전). 없으면 (None, "")."""
+    import glob
+    import plistlib
+    if sys.platform != "darwin":
+        return None, ""
+    found = set()
+    for d in ("/Applications", str(Path.home() / "Applications")):
+        found.update(glob.glob(d + "/*Final Cut*.app") + glob.glob(d + "/*/*Final Cut*.app"))
     try:
-        import plistlib
-        return str(plistlib.loads(plist.read_bytes()).get("CFBundleShortVersionString", ""))
-    except Exception:
-        return ""
+        r = subprocess.run(["mdfind", "kMDItemCFBundleIdentifier == 'com.apple.FinalCut*'"],
+                           capture_output=True, text=True, timeout=10)
+        found.update(x for x in r.stdout.splitlines() if x.endswith(".app"))
+    except Exception:  # noqa: BLE001
+        pass
+    best = (None, "")
+    for app in found:
+        try:
+            info = plistlib.loads((Path(app) / "Contents/Info.plist").read_bytes())
+        except Exception:  # noqa: BLE001
+            continue
+        if not str(info.get("CFBundleIdentifier", "")).startswith("com.apple.FinalCut"):
+            continue
+        v = str(info.get("CFBundleShortVersionString", ""))
+        if best[0] is None or _ver(v) > _ver(best[1]):
+            best = (app, v)
+    return best
+
+
+def fcp_version() -> str:
+    return find_fcp()[1]
