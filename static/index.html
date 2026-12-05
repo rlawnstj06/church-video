@@ -123,6 +123,12 @@
   /* 결과 */
   .res-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
   .res-head h3 { margin:0; font-size:16px; }
+  .res-head .pick { width:18px; height:18px; accent-color:var(--accent, #3b6cf6); cursor:pointer; }
+  .btn.del { color:#c0392b; }
+  .btn.del:hover { background:#fdecea; }
+  .delbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:12px 16px; margin-bottom:16px; }
+  .delbar b { font-size:14px; margin-right:4px; }
+  .panel.picked { outline:2px solid #e57368; }
   .items { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
   .item { border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff; display:flex; flex-direction:column; }
   .item .pic { aspect-ratio:16/9; background:var(--soft); position:relative; }
@@ -271,6 +277,16 @@
 <section id="tab-results" class="hide">
   <h1>만든 영상</h1>
   <p class="lead">영상 보기, 유튜브 올리기, 썸네일 바꾸기를 여기서 해요.</p>
+  <div id="delbar" class="panel delbar hide">
+    <b>한꺼번에 지우기</b>
+    <button class="btn small" onclick="pickRange('week')">이번 주</button>
+    <button class="btn small" onclick="pickRange('month')">이번 달</button>
+    <button class="btn small" onclick="pickRange('old')">한 달 넘은 것</button>
+    <button class="btn small" onclick="pickRange('all')">전체</button>
+    <button class="btn small ghost" onclick="pickRange('none')">고른 것 풀기</button>
+    <span class="grow"></span>
+    <button id="delPicked" class="btn small del" onclick="deletePicked()" disabled>고른 날 지우기</button>
+  </div>
   <div id="results"></div>
 </section>
 
@@ -601,6 +617,7 @@ $("new-again").onclick = () => { $("run").classList.add("hide"); $("new-form").c
 async function loadResults() {
   const list = await api("/api/results");
   window._results = list;
+  $("delbar").classList.toggle("hide", !list.length);
   if (!list.length) { $("results").innerHTML = `<div class="panel muted">아직 만든 영상이 없어요.</div>`; return; }
   $("results").innerHTML = list.map((m, ri) => {
     const mode = {mp4: "", fcp: "파이널컷", resolve: "다빈치 리졸브"}[m.mode];
@@ -613,27 +630,62 @@ async function loadResults() {
       else if (it.file) acts.push(`<button class="btn small" onclick="upload(${ri},${ii},false)">유튜브 올리기</button>`);
       if (!it.youtube_url && (m.mode !== "mp4" || !it.file)) acts.push(`<button class="btn small" onclick="upload(${ri},${ii},true)">내보낸 파일로 올리기</button>`);
       if (it.thumb_info) acts.push(`<button class="btn small ghost" onclick="openRethumb(${ri},${ii})">썸네일 바꾸기</button>`);
+      acts.push(`<button class="btn small ghost del" onclick="deleteItem(${ri},${ii})">지우기</button>`);
       const dur = it.duration ? `${Math.floor(it.duration / 60)}분 ${it.duration % 60}초` : "";
       return `<div class="item"><div class="pic ${vert ? "vert" : ""}">${pic ? `<img src="${img(pic)}&v=${Date.now()}">` : ""}<span class="tag">${h(tag)}</span>${it.youtube_url ? `<span class="live">올림</span>` : ""}</div>
         <div class="body"><div class="title">${h(it.title)}</div><span class="muted">${dur}</span><div class="acts">${acts.join("")}</div></div></div>`;
     }).join("");
     const fcp = m.fcpxml ? `<button class="btn small" onclick="openFcp(${ri})">${m.mode === "fcp" ? "파이널컷에서 열기" : "타임라인 파일 보기"}</button>` : "";
     const left = m.items.some(i => !i.youtube_url && (i.file || m.mode !== "mp4"));   // 파이널컷이면 내보낸 파일을 골라서 올림
-    return `<div class="panel"><div class="res-head"><h3 class="grow">${h(m.name)} ${mode ? `<span class="badge">${mode}</span>` : ""}</h3>
-      <button class="btn small" onclick="openDir(${ri})">폴더 열기</button>${fcp}<button class="btn small" onclick="deleteResult(${ri})">지우기</button>${left ? `<button class="btn small primary" onclick="uploadAll(${ri})">모두 유튜브에 올리기</button>` : ""}</div>
+    return `<div class="panel" id="res${ri}"><div class="res-head"><input type="checkbox" class="pick" data-ri="${ri}" onchange="pickChanged()" title="한꺼번에 지울 날로 고르기"><h3 class="grow">${h(m.name)} ${mode ? `<span class="badge">${mode}</span>` : ""}</h3>
+      <button class="btn small" onclick="openDir(${ri})">폴더 열기</button>${fcp}<button class="btn small" onclick="deleteResult(${ri})">이날 전부 지우기</button>${left ? `<button class="btn small primary" onclick="uploadAll(${ri})">모두 유튜브에 올리기</button>` : ""}</div>
       <div class="items">${items}</div>
       ${m.share ? `<div style="margin-top:18px"><div class="row" style="margin-bottom:8px"><b class="grow" style="font-size:14px">단체방 공유 문구</b><button class="btn small" onclick="copyShare(${ri}, this)">복사</button></div><div class="share">${h(m.share)}</div></div>` : ""}</div>`;
   }).join("");
+  pickChanged();
 }
+const TRASH_NOTE = "맥의 휴지통으로 가요. 휴지통을 비우기 전에는 되살릴 수 있어요.";
+function upNote(items) { const n = items.filter(i => i.youtube_url).length; return n ? `\n유튜브에 올린 영상 ${n}개는 유튜브에서 지워지지 않아요.` : ""; }
 async function deleteResult(ri) {
   const m = R(ri);
-  const up = m.items.filter(i => i.youtube_url).length;
-  if (!confirm(`'${m.name}'을(를) 지울까요?
-
-영상·썸네일·파이널컷 프로젝트가 맥의 휴지통으로 가요. 휴지통을 비우기 전에는 되살릴 수 있어요.` +
-               (up ? `
-유튜브에 올린 영상 ${up}개는 지워지지 않아요.` : ""))) return;
+  if (!confirm(`'${m.name}'에 만든 영상 ${m.items.length}개를 폴더째 지울까요?\n\n영상·썸네일·자막·파이널컷 프로젝트가 모두 ${TRASH_NOTE}` + upNote(m.items))) return;
   try { await api("/api/delete-result", {dir: m.dir}); toast("휴지통으로 옮겼어요"); loadResults(); } catch (e) { alert(e.message); }
+}
+async function deleteItem(ri, ii) {
+  const m = R(ri), it = m.items[ii];
+  const last = m.items.length === 1;
+  if (!confirm(`'${it.title}'을(를) 지울까요?\n\n영상·썸네일·자막이 ${TRASH_NOTE}` + (last ? "\n이날의 마지막 영상이라 폴더도 같이 지워요." : "") + upNote([it]) +
+               (m.mode === "fcp" && !last ? "\n파이널컷 프로젝트 안의 이 부분은 그대로 남아요." : ""))) return;
+  try { const r = await api("/api/delete-item", {dir: m.dir, key: it.key}); toast(r.folder ? "폴더째 휴지통으로 옮겼어요" : "휴지통으로 옮겼어요"); loadResults(); } catch (e) { alert(e.message); }
+}
+function resDate(m) {   // 예배 날짜 (없으면 폴더 이름의 날짜)
+  const s = (m.date || m.name || "").match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);
+  return s ? new Date(+s[1], +s[2] - 1, +s[3]) : null;
+}
+function pickRange(kind) {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekStart = new Date(today); weekStart.setDate(today.getDate() - today.getDay());   // 이번 주 일요일부터
+  const monthAgo = new Date(today); monthAgo.setMonth(today.getMonth() - 1);
+  document.querySelectorAll("#results .pick").forEach(cb => {
+    const d = resDate(R(+cb.dataset.ri));
+    cb.checked = kind === "all" ? true : kind === "none" || !d ? false :
+      kind === "week" ? d >= weekStart : kind === "month" ? d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() : d < monthAgo;
+  });
+  pickChanged();
+  const n = picked().length;
+  if (kind !== "none" && !n) toast("해당하는 날이 없어요");
+}
+const picked = () => [...document.querySelectorAll("#results .pick:checked")].map(cb => R(+cb.dataset.ri));
+function pickChanged() {
+  document.querySelectorAll("#results .pick").forEach(cb => $("res" + cb.dataset.ri).classList.toggle("picked", cb.checked));
+  const n = picked().length, b = $("delPicked");
+  b.disabled = !n; b.textContent = n ? `고른 ${n}일 지우기` : "고른 날 지우기";
+}
+async function deletePicked() {
+  const ms = picked(); if (!ms.length) return;
+  const cnt = ms.reduce((a, m) => a + m.items.length, 0);
+  if (!confirm(`${ms.length}일치 영상 ${cnt}개를 폴더째 지울까요?\n\n` + ms.map(m => "· " + m.name).join("\n") + `\n\n모두 ${TRASH_NOTE}` + upNote(ms.flatMap(m => m.items)))) return;
+  try { await api("/api/delete-result", {dirs: ms.map(m => m.dir)}); toast(`${ms.length}일치를 휴지통으로 옮겼어요`); loadResults(); } catch (e) { alert(e.message); loadResults(); }
 }
 async function copyShare(ri, btn) {
   const t = window._results[ri].share;

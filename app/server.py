@@ -222,36 +222,73 @@ def thumb_set(data: dict = Body(...)):
     return pipeline.rethumb(out, data["key"], float(data["t"]))
 
 
-@app.post("/api/delete-result")
-def delete_result(data: dict = Body(...)):
-    """만든 영상 한 묶음(결과 폴더)을 휴지통으로 보냄. 휴지통에서 되살릴 수 있음."""
-    d = _in_results(Path(data["dir"]))
+def _trash(paths):
+    """파일·폴더를 맥 휴지통으로 보냄(휴지통에서 되살릴 수 있음). 맥이 아니면 '지운 결과' 폴더로."""
+    paths = [p for p in paths if p.exists()]
+    if not paths:
+        return
+    if sys.platform == "darwin":
+        q = lambda p: '"' + str(p).replace("\\", "\\\\").replace('"', '\\"') + '"'
+        script = "tell application \"Finder\" to delete {" + ", ".join(f"(POSIX file {q(p)} as alias)" for p in paths) + "}"
+        try:
+            subprocess.run(["osascript", "-e", script], capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            pass
+    for p in [p for p in paths if p.exists()]:   # Finder가 안 됐으면 직접 옮김
+        for trash in ([Path.home() / ".Trash"] if sys.platform == "darwin" else []) + [BASE / "지운 결과"]:
+            try:
+                trash.mkdir(exist_ok=True)
+                dst, n = trash / p.name, 2
+                while dst.exists():
+                    dst, n = trash / f"{p.stem} ({n}){p.suffix}", n + 1
+                shutil.move(str(p), str(dst))
+                break
+            except OSError:
+                continue
+        if p.exists():
+            raise HTTPException(500, "지우지 못했어요. [폴더 열기]로 연 뒤 휴지통으로 끌어다 놓아 주세요.")
+
+
+def _result_dir(path) -> Path:
+    d = _in_results(Path(path))
     if d.parent != RESULTS.resolve() or not d.is_dir():
         raise HTTPException(400, "지울 수 없는 폴더예요.")
     st = pipeline.STATE
     if st.get("running") and st.get("result_dir") and Path(st["result_dir"]).resolve() == d:
         raise HTTPException(409, "지금 만들고 있는 영상이라 끝난 뒤에 지워 주세요.")
-    if sys.platform == "darwin":
-        safe = str(d).replace("\\", "\\\\").replace('"', '\\"')
-        try:
-            subprocess.run(["osascript", "-e", f'tell application "Finder" to delete (POSIX file "{safe}" as alias)'],
-                           capture_output=True, timeout=60)
-        except subprocess.TimeoutExpired:
-            pass
-        if not d.exists():
-            return {"ok": True}
-    # Finder가 안 되거나 맥이 아니면: 휴지통 폴더(없으면 '지운 결과' 폴더)로 직접 옮김
-    for trash in ([Path.home() / ".Trash"] if sys.platform == "darwin" else []) + [BASE / "지운 결과"]:
-        try:
-            trash.mkdir(exist_ok=True)
-            dst, n = trash / d.name, 2
-            while dst.exists():
-                dst, n = trash / f"{d.name} ({n})", n + 1
-            shutil.move(str(d), str(dst))
-            return {"ok": True}
-        except OSError:
-            continue
-    raise HTTPException(500, "지우지 못했어요. [폴더 열기]로 연 뒤 폴더를 휴지통으로 끌어다 놓아 주세요.")
+    return d
+
+
+@app.post("/api/delete-result")
+def delete_result(data: dict = Body(...)):
+    """그날 만든 영상 전부를 폴더째 휴지통으로. dirs 로 여러 날을 한 번에 지울 수도 있음."""
+    dirs = [_result_dir(x) for x in (data.get("dirs") or [data["dir"]])]
+    _trash(dirs)
+    return {"ok": True, "count": len(dirs)}
+
+
+@app.post("/api/delete-item")
+def delete_item(data: dict = Body(...)):
+    """영상 하나만 지움(영상·자막·썸네일). 마지막 하나였으면 폴더째 지움."""
+    d = _result_dir(data["dir"])
+    mf = d / "result.json"
+    m = json.loads(mf.read_text("utf-8"))
+    it = next((x for x in m["items"] if x["key"] == data["key"]), None)
+    if not it:
+        raise HTTPException(404, "이미 지워진 영상이에요.")
+    rest = [x for x in m["items"] if x is not it]
+    if not rest:
+        _trash([d])
+        return {"ok": True, "folder": True}
+    k = it["key"]
+    files = {d / f"{k}.mp4", d / f"{k}.srt", d / f"썸네일_{k}.jpg"}
+    for f in (it.get("file"), it.get("thumb"), it.get("preview")):
+        if f and Path(f).resolve().parent == d:
+            files.add(Path(f).resolve())
+    _trash(sorted(files))
+    m["items"] = rest
+    mf.write_text(json.dumps(m, ensure_ascii=False, indent=1), "utf-8")
+    return {"ok": True, "folder": False}
 
 
 @app.get("/api/results")
