@@ -453,7 +453,7 @@ def _run(opts: dict):
     transcribe.extract_audio(video, wav)
     segs = transcribe.transcribe(wav, work / "transcript_v2.json", s["whisper_model"])  # v2: 단어별 시각
     timeline = transcribe.sound_timeline(wav)
-    log(f"받아쓰기 {len(segs)}줄")
+    log(f"받아쓰기 {len(segs)}줄" + ("" if opts.get("subtitles") else " (자막 넣기가 꺼져 있어요)"))
 
     # 2. 순서 나누기 (옵션이 바뀌면 다시 물어봄)
     step("Claude가 예배 순서를 나누는 중", 0.40)
@@ -505,9 +505,10 @@ def _run(opts: dict):
             log(f"  · {label(p['type'])}: {len(ranges) - 1}군데 잘라서 {int(p['end'] - p['start'] - kept)}초 줄임")
         want_subs = opts.get("subtitles") and (p["type"] not in ("찬양", "특송") or opts.get("subtitles_praise"))
         cs = render.cues(segs, p["start"], p["end"], 30) if want_subs else []
+        log(f"  · {label(p['type'])} 자막 {len(cs)}줄" if want_subs else f"  · {label(p['type'])} 자막 안 넣음 (설정)")
         title = title_for(p, plan, info, s)
         items.append({"key": file_name(title, used), "type": p["type"], "part": p, "ranges": ranges,
-                      "cues": cs, "title": title,
+                      "cues": cs, "subs": len(cs), "title": title,
                       "description": description_for(p, plan, info, s), "duration": round(kept),
                       "thumb_t": (opts.get("thumb_times") or {}).get(p["type"])})
 
@@ -663,6 +664,7 @@ def _run(opts: dict):
             subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "1.5", "-i", str(mp4), "-frames:v", "1",
                             "-vf", "scale=-2:480", str(prev)])
             items.append({"key": mp4.stem, "type": "쇼츠", "file": str(mp4), "duration": round(sh["end"] - sh["start"]),
+                          "subs": len(cs or []),
                           "preview": str(prev) if prev.exists() else "",
                           "title": f"{sh['title']} #Shorts"[:100],
                           "description": "\n".join(x for x in [

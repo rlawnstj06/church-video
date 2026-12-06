@@ -634,6 +634,7 @@ async function loadResults() {
       acts.push(`<button class="btn small ghost del" onclick="deleteItem(${ri},${ii})">지우기</button>`);
       let dur = it.duration ? `${Math.floor(it.duration / 60)}분 ${it.duration % 60}초` : "";
       if (!it.file && m.mode === "fcp") dur = (dur ? dur + " · " : "") + "파이널컷에서 다듬어 내보내면 완성돼요";
+      if (it.subs !== undefined) dur = (dur ? dur + " · " : "") + (it.subs ? `자막 ${it.subs}줄` : "자막 없음");
       return `<div class="item"><div class="pic ${vert ? "vert" : ""}">${pic ? `<img src="${img(pic)}&v=${Date.now()}">` : ""}<span class="tag">${h(tag)}</span>${it.youtube_url ? `<span class="live">올림</span>` : ""}</div>
         <div class="body"><div class="title">${h(it.title)}</div><span class="muted">${dur}</span><div class="acts">${acts.join("")}</div></div></div>`;
     }).join("");
